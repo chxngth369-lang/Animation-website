@@ -2298,33 +2298,37 @@
                   if (typeof origFn !== 'function') return;
                   AudioParam.prototype[fnName] = function(v, t, tc) {
                     const pRec = paramMap.get(this);
-                    if (pRec && offlineActive) {
-                      pushCoalescedParamEvent(pRec, fnName, Number(v), Math.max(0, Number(t) || 0), Number(tc) || 0.01);
-                    } else if (pRec && !offlineActive) {
-                      pRec.initVal = Number(v);
-                    }
-                    if (!offlineActive) {
+                    if (!pRec) {
+                      // Untracked AudioParam (e.g. OfflineAudioContext during final audio bounce) -> always execute native!
                       return origFn.apply(this, arguments);
                     }
-                    return this;
+                    if (offlineActive) {
+                      pushCoalescedParamEvent(pRec, fnName, Number(v), Math.max(0, Number(t) || 0), Number(tc) || 0.01);
+                      return this;
+                    }
+                    pRec.initVal = Number(v);
+                    return origFn.apply(this, arguments);
                   };
                 });
               }
 
-              [window.OscillatorNode, window.AudioBufferSourceNode].forEach(function(Ctor) {
-                if (!Ctor || !Ctor.prototype) return;
+              [window.AudioScheduledSourceNode, window.OscillatorNode, window.AudioBufferSourceNode].forEach(function(Ctor) {
+                if (!Ctor || !Ctor.prototype || Ctor.prototype.__recStartHooked) return;
                 const origStart = Ctor.prototype.start;
                 const origStop = Ctor.prototype.stop;
+                Ctor.prototype.__recStartHooked = true;
                 if (typeof origStart === 'function') {
                   Ctor.prototype.start = function(when, offset, dur) {
                     const rec = nodeMap.get(this);
-                    if (rec && !rec.isInternalKeepAlive) {
-                      rec.started = true;
-                      rec.startTime = offlineActive ? Math.max(0, when !== undefined ? Number(when) : offlineAudioSec) : 0;
-                      rec.startOffset = offset !== undefined ? Number(offset) : 0;
-                      rec.startDur = dur !== undefined ? Number(dur) : undefined;
+                    if (!rec || rec.isInternalKeepAlive) {
+                      // Untracked OfflineAudioContext node or internal keep-alive -> always execute native start()!
+                      return origStart.apply(this, arguments);
                     }
-                    if (!offlineActive || (rec && rec.isInternalKeepAlive)) {
+                    rec.started = true;
+                    rec.startTime = offlineActive ? Math.max(0, when !== undefined ? Number(when) : offlineAudioSec) : 0;
+                    rec.startOffset = offset !== undefined ? Number(offset) : 0;
+                    rec.startDur = dur !== undefined ? Number(dur) : undefined;
+                    if (!offlineActive) {
                       try { return origStart.apply(this, arguments); } catch (e) {}
                     }
                   };
@@ -2332,10 +2336,11 @@
                 if (typeof origStop === 'function') {
                   Ctor.prototype.stop = function(when) {
                     const rec = nodeMap.get(this);
-                    if (rec && !rec.isInternalKeepAlive) {
-                      rec.stopped = true;
-                      rec.stopTime = offlineActive ? Math.max(0, when !== undefined ? Number(when) : offlineAudioSec) : -1;
+                    if (!rec || rec.isInternalKeepAlive) {
+                      return origStop.apply(this, arguments);
                     }
+                    rec.stopped = true;
+                    rec.stopTime = offlineActive ? Math.max(0, when !== undefined ? Number(when) : offlineAudioSec) : -1;
                     if (!offlineActive) {
                       try { return origStop.apply(this, arguments); } catch (e) {}
                     }
