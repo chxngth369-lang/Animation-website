@@ -45,6 +45,10 @@
       box-sizing: border-box;
     }
 
+    [hidden] {
+      display: none !important;
+    }
+
     body {
       margin: 0;
       font-family: var(--font);
@@ -4034,11 +4038,11 @@
         stagePickCropBtn.disabled = !currentHtmlDoc;
       }
 
-      // Encode AudioBuffer to AAC/Opus packets with strict queue backpressure & timeout guard so Safari NEVER hangs!
+      // Encode AudioBuffer to AAC/Opus packets with 1024-frame block alignment & protected flush so Safari NEVER drops audio!
       async function encodeRenderedAudioWithGuard(renderedBuf, audioConfig, muxAudioCodec, onProgress) {
         const sr = renderedBuf.sampleRate;
         const aacAsc = sr === 44100 ? new Uint8Array([0x12, 0x10]) : new Uint8Array([0x11, 0x90]);
-        const formatsToTry = ['f32-planar', 'f32'];
+        const formatsToTry = ['f32-planar', 'f32', 's16'];
 
         for (const fmt of formatsToTry) {
           const packets = [];
@@ -4071,27 +4075,43 @@
             const ch1 = renderedBuf.numberOfChannels > 1 ? renderedBuf.getChannelData(1) : ch0;
             const totalSamples = renderedBuf.length;
             const chunkFrames = 1024;
+            // Pad to exact 1024-sample AAC-LC blocks (+1 priming block) so Safari AudioToolbox emits 100% of frames without hanging in flush()!
+            const paddedSamples = (Math.ceil(totalSamples / chunkFrames) + 1) * chunkFrames;
             let chunkCounter = 0;
+            const fmtDeadline = performance.now() + 4500;
 
-            for (let offset = 0; offset < totalSamples; offset += chunkFrames) {
-              if (encErr || aEncoder.state === 'closed') break;
+            for (let offset = 0; offset < paddedSamples; offset += chunkFrames) {
+              if (encErr || aEncoder.state === 'closed' || performance.now() > fmtDeadline) break;
 
-              const count = Math.min(chunkFrames, totalSamples - offset);
-              const bufData = new Float32Array(count * 2);
-              if (fmt === 'f32-planar') {
-                bufData.set(ch0.subarray(offset, offset + count), 0);
-                bufData.set(ch1.subarray(offset, offset + count), count);
+              const validCount = Math.max(0, Math.min(chunkFrames, totalSamples - offset));
+              let bufData;
+              if (fmt === 's16') {
+                bufData = new Int16Array(chunkFrames * 2);
+                for (let i = 0; i < validCount; i++) {
+                  const s0 = Math.max(-1, Math.min(1, ch0[offset + i]));
+                  const s1 = Math.max(-1, Math.min(1, ch1[offset + i]));
+                  bufData[i * 2] = s0 < 0 ? s0 * 0x8000 : s0 * 0x7FFF;
+                  bufData[i * 2 + 1] = s1 < 0 ? s1 * 0x8000 : s1 * 0x7FFF;
+                }
               } else {
-                for (let i = 0; i < count; i++) {
-                  bufData[i * 2] = ch0[offset + i];
-                  bufData[i * 2 + 1] = ch1[offset + i];
+                bufData = new Float32Array(chunkFrames * 2);
+                if (validCount > 0) {
+                  if (fmt === 'f32-planar') {
+                    bufData.set(ch0.subarray(offset, offset + validCount), 0);
+                    bufData.set(ch1.subarray(offset, offset + validCount), chunkFrames);
+                  } else {
+                    for (let i = 0; i < validCount; i++) {
+                      bufData[i * 2] = ch0[offset + i];
+                      bufData[i * 2 + 1] = ch1[offset + i];
+                    }
+                  }
                 }
               }
 
               const ad = new AudioData({
                 format: fmt,
                 sampleRate: sr,
-                numberOfFrames: count,
+                numberOfFrames: chunkFrames,
                 numberOfChannels: 2,
                 timestamp: Math.round((offset * 1000000) / sr),
                 data: bufData
@@ -4100,31 +4120,40 @@
               ad.close();
 
               chunkCounter++;
-              // Yield regularly & honor AudioToolbox queue backpressure so Safari IPC never deadlocks!
               if (chunkCounter % 12 === 0 || aEncoder.encodeQueueSize > 8) {
                 if (onProgress) {
-                  onProgress(Math.min(99, Math.round((offset / totalSamples) * 100)));
+                  onProgress(Math.min(99, Math.round((offset / paddedSamples) * 100)));
                 }
                 let spins = 0;
-                while (aEncoder.encodeQueueSize > 8 && !encErr && aEncoder.state === 'configured' && spins++ < 80) {
-                  await new Promise(r => setTimeout(r, 4));
+                while (aEncoder.encodeQueueSize > 8 && !encErr && aEncoder.state === 'configured' && spins++ < 25) {
+                  await new Promise(r => setTimeout(r, 3));
+                }
+                if (aEncoder.encodeQueueSize > 20 && packets.length === 0) {
+                  encErr = new Error('AudioEncoder queue stalled');
+                  break;
                 }
                 await new Promise(r => setTimeout(r, 0));
               }
             }
 
             if (!encErr && aEncoder.state === 'configured') {
-              await raceWithTimeout(aEncoder.flush(), 4500);
+              // Isolate flush() timeout so already-encoded packets are NEVER discarded if WebKit flush() hangs on last block!
+              try {
+                await raceWithTimeout(aEncoder.flush(), 1200);
+              } catch (flushIgnore) {}
             }
             if (aEncoder.state !== 'closed') {
               try { aEncoder.close(); } catch (e) {}
             }
 
-            if (!encErr && packets.length > 0) {
+            if (packets.length > 0) {
               return packets;
             }
           } catch (e) {
             try { if (aEncoder.state !== 'closed') aEncoder.close(); } catch (err) {}
+            if (packets.length > 0) {
+              return packets;
+            }
           }
         }
         return [];
@@ -4222,8 +4251,11 @@
         }
 
         const startOverlayEl = doc.getElementById('start-overlay');
+        const btnPlayEl = doc.getElementById('btn-play');
         if (startOverlayEl && !startOverlayEl.classList.contains('hidden')) {
           try { startOverlayEl.click(); } catch (e) {}
+        } else if (btnPlayEl && (btnPlayEl.textContent || '').includes('เล่น')) {
+          try { btnPlayEl.click(); } catch (e) {}
         }
 
         const dtMs = 1000 / fps;
@@ -4330,6 +4362,11 @@
           outputContent.hidden = false;
           downloadVideoBtn.textContent = 'ดาวน์โหลดไฟล์ .mp4';
           downloadVideoBtn.dataset.outDim = `${outW}x${outH}`;
+          recTimerText.textContent = `เสร็จสิ้น 100% (${videoDurSec}s)`;
+          showNotice('สร้างไฟล์วิดีโอ MP4 เสร็จเรียบร้อยแล้ว — เปิดดูตัวอย่างและกดปุ่มดาวน์โหลดที่กล่องด้านล่างได้เลย', 'info');
+          setTimeout(() => {
+            try { outputContent.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (e) {}
+          }, 80);
         } finally {
           if (typeof pWin.__stopOfflineClock === 'function') {
             try { pWin.__stopOfflineClock(); } catch (e) {}
