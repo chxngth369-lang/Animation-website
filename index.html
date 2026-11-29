@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>HTML5 to MP4 Recorder — บันทึกแอนิเมชัน HTML เป็นวิดีโอไม่จำกัดเวลา</title>
+  <title>HTML5 to MP4 Recorder — บันทึกแอนิเมชัน HTML เป็นวิดีโอ 60 FPS ไม่จำกัดเวลา</title>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/mp4-muxer@5.1.3/build/mp4-muxer.min.js" defer></script>
   <style>
@@ -21,18 +21,15 @@
       --brand-hover: #1d4ed8;
       --brand-soft: #eff6ff;
       --brand-ink: #ffffff;
-      --accent: #0ea5e9;
       --danger: #dc2626;
       --danger-hover: #b91c1c;
       --danger-soft: #fef2f2;
       --success: #15803d;
-      --success-soft: #f0fdf4;
       --warn-bg: #fffbeb;
       --warn-border: #fde68a;
       --warn-ink: #92400e;
       --radius-sm: 8px;
       --radius: 12px;
-      --radius-lg: 16px;
       --shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
       --space-1: 4px;
       --space-2: 8px;
@@ -40,7 +37,6 @@
       --space-4: 16px;
       --space-5: 20px;
       --space-6: 24px;
-      --space-8: 32px;
       --font: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans Thai", Roboto, Helvetica, Arial, sans-serif;
       --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     }
@@ -178,7 +174,6 @@
       padding: var(--space-5);
     }
 
-    /* Tabs */
     .tab-list {
       display: grid;
       grid-template-columns: 1fr 1fr;
@@ -221,7 +216,6 @@
       display: none;
     }
 
-    /* Dropzone */
     .dropzone {
       display: block;
       position: relative;
@@ -291,7 +285,6 @@
       white-space: nowrap;
     }
 
-    /* Form Controls */
     .field {
       margin-bottom: var(--space-4);
     }
@@ -432,6 +425,33 @@
       display: none;
     }
 
+    .detected-frames-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: var(--space-3);
+    }
+
+    .detected-frames-row[hidden] {
+      display: none;
+    }
+
+    .frame-chip-btn {
+      font: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 5px 10px;
+      border-radius: 999px;
+      border: 1px solid #bfdbfe;
+      background: #eff6ff;
+      color: var(--brand);
+      cursor: pointer;
+    }
+
+    .frame-chip-btn:hover {
+      background: #dbeafe;
+    }
+
     .check-row {
       display: flex;
       align-items: flex-start;
@@ -483,7 +503,6 @@
       margin: 0;
     }
 
-    /* Buttons */
     .btn {
       font: inherit;
       font-size: 14px;
@@ -556,7 +575,6 @@
       margin-top: var(--space-2);
     }
 
-    /* Stage & Toolbar */
     .stage-toolbar {
       padding: var(--space-3) var(--space-5);
       border-bottom: 1px solid var(--border);
@@ -702,7 +720,6 @@
       background: #ffffff;
     }
 
-    /* Interactive Crop Overlay (Click-through interior & mask so iframe Play buttons stay clickable!) */
     .crop-overlay-layer {
       position: absolute;
       inset: 0;
@@ -726,14 +743,12 @@
       pointer-events: none;
     }
 
-    /* Invisible clean RegionCapture target matching exact crop area without borders */
     .crop-region-target {
       position: absolute;
       pointer-events: none;
       opacity: 0;
     }
 
-    /* Hide crop visuals during Tab Capture so borders never enter video */
     .crop-overlay-layer.recording-clean .crop-mask,
     .crop-overlay-layer.recording-clean .crop-box-ui {
       opacity: 0;
@@ -763,7 +778,6 @@
       z-index: 3;
     }
 
-    /* Full-length touch-friendly edge grab strips along all 4 sides */
     .crop-edge {
       position: absolute;
       pointer-events: auto;
@@ -775,7 +789,6 @@
     .crop-edge[data-dir="w"] { left: -13px; top: 16px; bottom: 16px; width: 26px; cursor: ew-resize; }
     .crop-edge[data-dir="e"] { right: -13px; top: 16px; bottom: 16px; width: 26px; cursor: ew-resize; }
 
-    /* Large 44x44px touch hit-target handles for effortless iPad/mobile & mouse resizing */
     .crop-handle {
       position: absolute;
       width: 18px;
@@ -804,34 +817,6 @@
     .crop-handle[data-dir="w"]  { left: -9px; top: calc(50% - 9px); cursor: ew-resize; }
     .crop-handle[data-dir="e"]  { right: -9px; top: calc(50% - 9px); cursor: ew-resize; }
 
-    .detected-frames-row {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
-      margin-bottom: var(--space-3);
-    }
-
-    .detected-frames-row[hidden] {
-      display: none;
-    }
-
-    .frame-chip-btn {
-      font: inherit;
-      font-size: 12px;
-      font-weight: 600;
-      padding: 5px 10px;
-      border-radius: 999px;
-      border: 1px solid #bfdbfe;
-      background: #eff6ff;
-      color: var(--brand);
-      cursor: pointer;
-    }
-
-    .frame-chip-btn:hover {
-      background: #dbeafe;
-    }
-
-    /* Element Picker Shield */
     .picker-shield {
       position: absolute;
       inset: 0;
@@ -898,7 +883,6 @@
       color: #94a3b8;
     }
 
-    /* Output Card */
     .empty-output {
       padding: var(--space-6) var(--space-4);
       text-align: center;
@@ -970,7 +954,7 @@
         </div>
         <div>
           <h1 class="app-title">HTML5 to MP4 Recorder</h1>
-          <p class="app-subtitle">พรีวิว ครอบตัดเฉพาะส่วน และบันทึกแอนิเมชัน HTML, CSS3, Three.js / WebGL 60 FPS แบบไม่จำกัดเวลา</p>
+          <p class="app-subtitle">พรีวิว ครอบตัดเฉพาะส่วน และเรนเดอร์แอนิเมชัน HTML, CSS3, Three.js / WebGL 60 FPS พร้อมเสียงสังเคราะห์ไม่จำกัดเวลา</p>
         </div>
       </div>
       <div class="encoder-status" id="encoderStatus">
@@ -997,7 +981,6 @@
             </button>
           </div>
 
-          <!-- Panel: Upload -->
           <div id="panelUpload" class="tab-panel" role="tabpanel" aria-labelledby="tabUploadBtn">
             <label class="dropzone" id="dropzone" for="fileInput">
               <input type="file" id="fileInput" accept=".html,.htm,.zip,text/html,application/zip">
@@ -1016,7 +999,6 @@
             </div>
           </div>
 
-          <!-- Panel: Paste HTML -->
           <div id="panelCode" class="tab-panel" role="tabpanel" aria-labelledby="tabCodeBtn" hidden>
             <label class="label" for="htmlCodeInput">โค้ด HTML (รวม &lt;style&gt; และ &lt;script&gt; ได้ในที่เดียว)</label>
             <textarea
@@ -1038,7 +1020,6 @@
           <h2 class="card-title" id="settingsHeading">2. ตั้งค่าหน้าจอ ครอบตัด และวิดีโอ</h2>
         </div>
         <div class="card-body">
-          <!-- Stage Viewport Dimensions -->
           <div class="field">
             <label class="label" for="presetSelect">ขนาดหน้าจอจำลองเว็บ (Viewport — พิกเซลเลขคู่ 34–3840)</label>
             <select id="presetSelect" class="select">
@@ -1061,7 +1042,6 @@
             </div>
           </div>
 
-          <!-- Crop Area Controls -->
           <div class="field">
             <span class="label">ครอบตัดเฉพาะส่วนที่ต้องการอัด (Crop Area)</span>
             <div class="btn-row">
@@ -1129,7 +1109,6 @@
 
           <div class="section-divider"></div>
 
-          <!-- Duration (Unlimited) -->
           <div class="field">
             <span class="label">ความยาววิดีโอ <span class="label-hint">(ไม่จำกัด 30 วินาที)</span></span>
             <div class="radio-group">
@@ -1148,7 +1127,6 @@
             </div>
           </div>
 
-          <!-- FPS & Bitrate -->
           <div class="field grid-2">
             <div>
               <label class="label" for="fpsSelect">เฟรมเรต (FPS)</label>
@@ -1168,7 +1146,6 @@
             </div>
           </div>
 
-          <!-- Capture Mode -->
           <div class="field">
             <label class="label" for="captureModeSelect">โหมดเรนเดอร์และจับภาพ 60 FPS</label>
             <select id="captureModeSelect" class="select">
@@ -1182,7 +1159,6 @@
             </p>
           </div>
 
-          <!-- Checkboxes -->
           <div class="field">
             <label class="check-row">
               <input type="checkbox" id="restartOnRecord">
@@ -1190,7 +1166,7 @@
             </label>
             <label class="check-row">
               <input type="checkbox" id="includeAudio" checked>
-              <span>บันทึกเสียงประกอบด้วย (ดึงเสียงจากแท็ก &lt;audio&gt;/Web Audio หรือเสียงแท็บ)</span>
+              <span>บันทึกเสียงประกอบด้วย (ดึงเอฟเฟกต์เสียงสังเคราะห์ Web Audio และแท็ก &lt;audio&gt;)</span>
             </label>
           </div>
         </div>
@@ -1247,10 +1223,8 @@
               <iframe id="previewFrame" title="ตัวอย่างแอนิเมชัน HTML5" sandbox="allow-scripts allow-same-origin"></iframe>
             </div>
 
-            <!-- Clean RegionCapture target positioned over exact cropped area -->
             <div class="crop-region-target" id="cropRegionTarget"></div>
 
-            <!-- Interactive Crop Overlay -->
             <div class="crop-overlay-layer" id="cropOverlayLayer" hidden>
               <div class="crop-mask" id="maskTop"></div>
               <div class="crop-mask" id="maskBottom"></div>
@@ -1277,7 +1251,6 @@
               </div>
             </div>
 
-            <!-- 1-Click Element Picker Shield -->
             <div class="picker-shield" id="pickerShield" hidden>
               <div class="picker-highlight" id="pickerHighlight" hidden>
                 <span class="picker-badge" id="pickerBadge"></span>
@@ -1314,7 +1287,6 @@
 
   <script>
     (() => {
-      // DOM Elements
       const encoderDot = document.getElementById('encoderDot');
       const encoderLabel = document.getElementById('encoderLabel');
 
@@ -1399,7 +1371,6 @@
       const outputSpecs = document.getElementById('outputSpecs');
       const downloadVideoBtn = document.getElementById('downloadVideoBtn');
 
-      // State
       let currentHtmlDoc = '';
       let activeAssetUrls = [];
       let currentVideoUrl = null;
@@ -1409,9 +1380,10 @@
       let stageScale = 1;
       let cropEnabled = false;
       let isPickingElement = false;
-      let cropRect = { x: 430, y: 40, w: 420, h: 746 }; // unscaled stage coordinates
+      let cropRect = { x: 430, y: 40, w: 420, h: 746 };
 
       let isRecording = false;
+      let offlineStopRequested = false;
       let mediaRecorder = null;
       let recordedChunks = [];
       let activeStream = null;
@@ -1420,10 +1392,22 @@
       let autoStopTimeout = null;
       let recordStartMs = 0;
 
-      // Detect best supported MIME type — prioritizing H.264 High Profile Level 5.1 / 4.2 for true 1080p/4K 60 FPS!
+      function raceWithTimeout(promise, ms) {
+        return new Promise((resolve, reject) => {
+          const t = setTimeout(() => reject(new Error('timeout')), ms);
+          promise.then(
+            val => { clearTimeout(t); resolve(val); },
+            err => { clearTimeout(t); reject(err); }
+          );
+        });
+      }
+
       function selectRecorderFormat(withAudio) {
+        if (typeof window.VideoEncoder !== 'undefined') {
+          return { mimeType: 'video/mp4;codecs=avc1.640033,mp4a.40.2', ext: 'mp4', label: 'พร้อมเรนเดอร์ MP4 (WebCodecs 60.0 FPS แท้ + เสียงสังเคราะห์)', isMp4: true };
+        }
         if (typeof MediaRecorder === 'undefined') {
-          return { mimeType: '', ext: 'mp4', label: 'เบราว์เซอร์นี้ไม่รองรับ MediaRecorder API', isMp4: false };
+          return { mimeType: '', ext: 'mp4', label: 'เบราว์เซอร์นี้ไม่รองรับการอัดวิดีโอ', isMp4: false };
         }
         const mp4AudioCandidates = [
           'video/mp4;codecs=avc1.640033,mp4a.40.2',
@@ -1446,23 +1430,13 @@
             return { mimeType: mime, ext: 'mp4', label: 'พร้อมบันทึก MP4 (H.264 High Profile 60 FPS)', isMp4: true };
           }
         }
-
-        const webmCandidates = [
-          'video/webm;codecs=vp9,opus',
-          'video/webm;codecs=vp8,opus',
-          'video/webm'
-        ];
+        const webmCandidates = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
         for (const mime of webmCandidates) {
           if (MediaRecorder.isTypeSupported(mime)) {
-            return {
-              mimeType: mime,
-              ext: 'webm',
-              label: 'เบราว์เซอร์นี้บันทึกเป็น WebM (แนะนำเปิดใน Chrome/Edge/Safari เพื่อได้ .mp4 ทันที)',
-              isMp4: false
-            };
+            return { mimeType: mime, ext: 'webm', label: 'เบราว์เซอร์นี้บันทึกเป็น WebM', isMp4: false };
           }
         }
-        return { mimeType: '', ext: 'webm', label: 'พร้อมบันทึกวิดีโอตามค่าเริ่มต้นของเบราว์เซอร์', isMp4: false };
+        return { mimeType: '', ext: 'webm', label: 'พร้อมบันทึกวิดีโอตามค่าเริ่มต้น', isMp4: false };
       }
 
       const initialFormat = selectRecorderFormat(true);
@@ -1482,7 +1456,6 @@
         noticeBar.hidden = false;
       }
 
-      // Tabs switching
       function switchTab(mode) {
         const isUpload = mode === 'upload';
         tabUploadBtn.setAttribute('aria-selected', String(isUpload));
@@ -1520,7 +1493,6 @@
         return aw / ah;
       }
 
-      // Calculate actual output video pixel size (always even numbers 34..3840)
       function getOutputVideoDimensions() {
         const dim = getValidatedDimensions();
         const viewW = dim.valid ? dim.w : 1280;
@@ -1548,7 +1520,6 @@
           const long169 = scaleMode === '1080p' ? 1920 : 1280;
           const aspect = sw / sh;
 
-          // Snap near-exact 9:16, 16:9, or 1:1 crops to standard broadcast dimensions (e.g. 1080x1920 instead of 1080x1926)
           if (Math.abs(aspect - (9 / 16)) < 0.015) {
             outW = shortTarget;
             outH = long169;
@@ -1565,7 +1536,6 @@
             outH = shortTarget;
             outW = Math.round((sw / sh) * shortTarget);
           }
-          // Cap within 3840 max
           if (outW > 3840) {
             outH = Math.round(outH * (3840 / outW));
             outW = 3840;
@@ -1641,7 +1611,6 @@
           cropRegionTarget.style.width = cw + 'px';
           cropRegionTarget.style.height = ch + 'px';
 
-          // 4 surrounding dark masks
           maskTop.style.left = '0px';
           maskTop.style.top = '0px';
           maskTop.style.width = boxW + 'px';
@@ -1737,7 +1706,6 @@
 
       window.addEventListener('resize', updateStageLayout);
 
-      // Smart Frame Detector — finds main animation card / <canvas> container in 1 click!
       function rectFromDomBounds(r, viewW, viewH) {
         const x = Math.max(0, Math.ceil(r.left));
         const y = Math.max(0, Math.ceil(r.top));
@@ -1767,7 +1735,6 @@
           rawCandidates.push({ ...cr, label, priority, area });
         }
 
-        // 1. Highest priority: <canvas> & its clipped stage wrapper (e.g. .stage-wrapper)
         const canvases = Array.from(doc.querySelectorAll('canvas'));
         for (const c of canvases) {
           let stageEl = c;
@@ -1783,7 +1750,6 @@
           addCandidate(stageEl, 'กรอบแอนิเมชันหลัก', 100);
         }
 
-        // 2. Clipped / rounded stage cards or media containers (ignoring thin control bars < 140px tall)
         const allEls = doc.body.querySelectorAll('div, main, section, article, figure, svg, video');
         for (let i = 0; i < allEls.length; i++) {
           const el = allEls[i];
@@ -1798,7 +1764,6 @@
           }
         }
 
-        // Sort by priority then largest meaningful area, and deduplicate overlapping rects
         rawCandidates.sort((a, b) => (b.priority !== a.priority ? b.priority - a.priority : b.area - a.area));
         const unique = [];
         for (const cand of rawCandidates) {
@@ -1838,7 +1803,6 @@
         return frames;
       }
 
-      // Crop Controls & Dragging
       function setCropEnabled(enabled, initDefaultBox = false) {
         cropEnabled = enabled;
         toggleCropBtn.classList.toggle('active-toggle', enabled);
@@ -1878,7 +1842,7 @@
           cropAspectSelect.value = 'free';
           cropRect = { x: frames[0].x, y: frames[0].y, w: frames[0].w, h: frames[0].h };
           setCropEnabled(true, false);
-          showNotice(`ครอบตัดพอดีกรอบแอนิเมชัน (${frames[0].w} × ${frames[0].h} px) เรียบร้อย — กดปุ่มเล่นในหน้าเว็บหรือเริ่มบันทึกได้เลย`, 'info');
+          showNotice(`ครอบตัดพอดีกรอบแอนิเมชัน (${frames[0].w} × ${frames[0].h} px) เรียบร้อย — กดเริ่มบันทึกได้เลย`, 'info');
         } else {
           setCropEnabled(true, true);
           showNotice('เปิดกรอบครอบตัดแล้ว สามารถแตะลากเส้นขอบสีฟ้าเพื่อปรับขนาดได้เลย', 'info');
@@ -1899,9 +1863,7 @@
         showNotice('');
       });
 
-      cropAspectSelect.addEventListener('change', () => {
-        renderCropOverlayUi();
-      });
+      cropAspectSelect.addEventListener('change', renderCropOverlayUi);
 
       function onNumericCropChange() {
         cropRect.x = parseInt(cropXInput.value, 10) || 0;
@@ -1916,7 +1878,6 @@
       cropWInput.addEventListener('input', onNumericCropChange);
       cropHInput.addEventListener('input', onNumericCropChange);
 
-      // Drag / Resize Crop Handles & Full-Length Edges with Touch PointerCapture + Magnetic Edge Snap!
       let dragState = null;
 
       function snapCoord(val, targets, threshold) {
@@ -2041,7 +2002,6 @@
       window.addEventListener('pointerup', endCropDrag);
       window.addEventListener('pointercancel', endCropDrag);
 
-      // Touch & Mouse 1-Tap Element Picker ("จิ้มเลือกบนจอ")
       let hoveredElementRect = null;
 
       function resolveStageElementAtPoint(clientX, clientY) {
@@ -2055,10 +2015,9 @@
         const iy = (clientY - boxRect.top) / stageScale;
         if (ix < 0 || iy < 0 || ix > dim.w || iy > dim.h) return null;
 
-        let el = doc.elementFromPoint(ix, iy);
+        const el = doc.elementFromPoint(ix, iy);
         if (!el) return null;
 
-        // Walk up past small inner overlays (buttons, icons, callouts, full-bleed overlay children) to find main card/stage!
         let bestEl = el;
         let cur = el;
         const maxArea = dim.w * dim.h * 0.97;
@@ -2068,7 +2027,6 @@
           if (area <= maxArea && r.width >= 160 && r.height >= 180) {
             const cs = win ? win.getComputedStyle(cur) : null;
             bestEl = cur;
-            // Prefer clipped stage card (e.g. .stage-wrapper) over inner absolute overlay
             if (cs && (cs.overflow === 'hidden' || cs.overflow === 'clip') && cs.position !== 'absolute') {
               break;
             }
@@ -2129,7 +2087,6 @@
         if (!isPickingElement) return;
         e.preventDefault();
         e.stopPropagation();
-        // Compute directly at tap point so iPad/mobile single-tap works without prior hover!
         const picked = resolveStageElementAtPoint(e.clientX, e.clientY) || hoveredElementRect;
         stopElementPicker();
         if (picked) {
@@ -2142,7 +2099,6 @@
         }
       });
 
-      // Duration radio toggle
       durationRadios.forEach(radio => {
         radio.addEventListener('change', () => {
           const mode = document.querySelector('input[name="durationMode"]:checked').value;
@@ -2150,7 +2106,6 @@
         });
       });
 
-      // Capture mode hint
       captureModeSelect.addEventListener('change', () => {
         const mode = captureModeSelect.value;
         if (mode === 'offline60') {
@@ -2164,7 +2119,7 @@
         }
       });
 
-      // Safely inject WebGL preserveDrawingBuffer + Offline Virtual Clock + OfflineAudioContext Synthesizer Recorder + Live Web Audio Tap
+      // Safely inject WebGL preserveDrawingBuffer + Offline Virtual Clock + Fast Coalesced OfflineAudioContext Synthesizer Recorder
       function instrumentHtmlForPreview(rawHtml) {
         const helperScript = `<script>(function(){
           try {
@@ -2248,9 +2203,6 @@
               }
             };
 
-            // ===============================================================
-            // WEB AUDIO LIVE TAP + OFFLINE SYNTHESIZER GRAPH RECORDER
-            // ===============================================================
             const OrigAudioCtx = window.AudioContext || window.webkitAudioContext;
             const OrigOfflineCtx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
             let masterCtx = null;
@@ -2300,6 +2252,24 @@
               }
 
               if (window.AudioParam && AudioParam.prototype) {
+                // Coalesce rapid 60Hz setTargetAtTime calls so WebKit OfflineAudioContext renders 2 mins in <50ms instead of hanging!
+                function pushCoalescedParamEvent(pRec, op, v, t, tc) {
+                  const evs = pRec.events;
+                  const len = evs.length;
+                  if (len > 0) {
+                    const last = evs[len - 1];
+                    if (last.op === op && Math.abs(last.v - v) < 0.0001 && (op === 'setTargetAtTime' || op === 'setValueAtTime')) {
+                      return;
+                    }
+                    if (op === 'setTargetAtTime' && last.op === 'setTargetAtTime' && (t - last.t) < 0.048) {
+                      last.v = v;
+                      last.tc = tc;
+                      return;
+                    }
+                  }
+                  evs.push({ op: op, v: v, t: t, tc: tc });
+                }
+
                 const valDesc = Object.getOwnPropertyDescriptor(AudioParam.prototype, 'value');
                 if (valDesc && valDesc.set && valDesc.get) {
                   Object.defineProperty(AudioParam.prototype, 'value', {
@@ -2309,7 +2279,7 @@
                       const pRec = paramMap.get(this);
                       if (pRec) {
                         if (offlineActive) {
-                          pRec.events.push({ op: 'setValueAtTime', v: Number(v), t: offlineAudioSec });
+                          pushCoalescedParamEvent(pRec, 'setValueAtTime', Number(v), offlineAudioSec, 0.01);
                         } else {
                           pRec.initVal = Number(v);
                         }
@@ -2325,7 +2295,7 @@
                   AudioParam.prototype[fnName] = function(v, t, tc) {
                     const pRec = paramMap.get(this);
                     if (pRec && offlineActive) {
-                      pRec.events.push({ op: fnName, v: Number(v), t: Math.max(0, Number(t) || 0), tc: Number(tc) || 0.01 });
+                      pushCoalescedParamEvent(pRec, fnName, Number(v), Math.max(0, Number(t) || 0), Number(tc) || 0.01);
                     } else if (pRec && !offlineActive) {
                       pRec.initVal = Number(v);
                     }
@@ -2536,7 +2506,7 @@
                         } else if (ev.op === 'exponentialRampToValueAtTime') {
                           targetParam.exponentialRampToValueAtTime(Math.max(0.00001, Math.abs(ev.v) || 0.00001), tClamped);
                         } else if (ev.op === 'setTargetAtTime') {
-                          targetParam.setTargetAtTime(ev.v, tClamped, Math.max(0.002, ev.tc));
+                          targetParam.setTargetAtTime(ev.v, tClamped, Math.max(0.005, ev.tc));
                         }
                       } catch (err) {}
                     }
@@ -2650,7 +2620,6 @@
           } catch (e) {}
         })();<\/script>`;
 
-        // Crucial: If an <script type="importmap"> exists, HTML spec requires NO <script> to precede it!
         const importMapRegex = /<script\b[^>]*type\s*=\s*(['"]?)importmap\1[^>]*>[\s\S]*?<\/script>/i;
         if (importMapRegex.test(rawHtml)) {
           return rawHtml.replace(importMapRegex, match => `${match}${helperScript}`);
@@ -2703,11 +2672,8 @@
         });
       }
 
-      reloadPreviewBtn.addEventListener('click', () => {
-        reloadPreview();
-      });
+      reloadPreviewBtn.addEventListener('click', reloadPreview);
 
-      // MIME lookup for ZIP assets
       function guessMimeType(path) {
         const ext = (path.split('.').pop() || '').toLowerCase();
         const map = {
@@ -2896,7 +2862,6 @@
         return `${mins}:${secs}.${tenths}`;
       }
 
-      // Create an unthrottled 60Hz loop (defeats iPadOS Low Power Mode 30fps rAF cap!)
       function startHighPrecisionLoop(fps, onFrame, targetWin) {
         let active = true;
         const intervalMs = 1000 / fps;
@@ -2926,7 +2891,6 @@
         };
         rafId = requestAnimationFrame(stepRaf);
 
-        // Foreground 60Hz booster when iPadOS Low Power Mode throttles native rAF to 30Hz (33.3ms)
         if (fps >= 60) {
           const pump60 = () => {
             if (!active) return;
@@ -2936,7 +2900,6 @@
           boostTimer = setTimeout(pump60, 16);
         }
 
-        // Background worker tick when tab is hidden
         try {
           const workerBlob = new Blob(
             [`const ms=${Math.max(15, Math.round(intervalMs))};setInterval(()=>postMessage(1),ms);`],
@@ -2964,7 +2927,6 @@
         };
       }
 
-      // Collect live audio tracks from inside the preview iframe (Master Web Audio Synthesizer Mixer + <audio>/<video>)
       function collectInPageAudioTracks(doc) {
         const tracks = [];
         try {
@@ -2990,15 +2952,9 @@
         return tracks;
       }
 
-      // =========================================================================
-      // ULTRA-FAST GPU SPRITE-CACHED 60-FPS LIVE DOM-TO-CANVAS2D SCENE PAINTER
-      // Zero Gaussian blur stalls, cached CoreText Thai text sprites, cached CSS
-      // gradients & cached Range line-breaks -> < 0.8ms/frame even on iPad/Mobile!
-      // =========================================================================
       const isWebKitEngine = /AppleWebKit/i.test(navigator.userAgent) && !/Chrome|Chromium|Edg|OPR/i.test(navigator.userAgent);
 
       const useFastGpuCanvasFilter = (() => {
-        // WebKit (Safari / iPadOS) falls back to slow CoreImage readback when ctx.filter is set on WebGL drawImage
         if (isWebKitEngine) return false;
         try {
           const tc = document.createElement('canvas');
@@ -3220,7 +3176,6 @@
         return out;
       }
 
-      // Zero-CPU-Gaussian-Blur GPU Drop Shadow Painter (100x faster than ctx.shadowBlur on iPad/Mobile!)
       function drawElementBoxShadows(ctx, shadows, x, y, w, h, radii, scale) {
         if (!shadows.length) return;
         for (let i = shadows.length - 1; i >= 0; i--) {
@@ -3231,12 +3186,10 @@
           const spread = sh.spread * scale;
           ctx.save();
           if (blur <= 1.5) {
-            // Crisp comic / badge hard shadow (0 2px 0, 0 4px 0)
             ctx.fillStyle = sh.color;
             traceRoundedRect(ctx, x + ox - spread, y + oy - spread, w + spread * 2, h + spread * 2, radii);
             ctx.fill();
           } else {
-            // Fast 2-layer GPU ambient drop shadow (0.01ms vs 5ms software Gaussian blur)
             const expand = spread + Math.min(6, blur * 0.22);
             ctx.globalAlpha *= 0.28;
             ctx.fillStyle = sh.color;
@@ -3256,7 +3209,6 @@
         return { a: v[0], b: v[1], c: v[2], d: v[3], tx: v[4], ty: v[5] };
       }
 
-      // Cached binary-search exact browser line-breaks on a TextNode (0 Range calls when text & box unchanged!)
       function getCachedTextNodeLines(textLineCache, sharedRange, textNode, parentRect) {
         const raw = textNode.nodeValue;
         if (!raw) return [];
@@ -3362,7 +3314,6 @@
         return absLines;
       }
 
-      // GPU-Cached Stroked Thai/Latin Text Sprite Renderer (rasterizes CoreText stroke ONCE, then blits in 0.01ms!)
       function drawCachedTextRun(ctx, doc, spriteCache, str, tx, ty, tw, th, cs, fontPx, scale, bgImageForClip) {
         if (!str || tw <= 0 || th <= 0) return;
 
@@ -3425,8 +3376,7 @@
 
           entry = { canvas: sc, pad };
           if (spriteCache.size > 110) {
-            const oldestKey = spriteCache.keys().next().value;
-            spriteCache.delete(oldestKey);
+            spriteCache.delete(spriteCache.keys().next().value);
           }
           spriteCache.set(key, entry);
         }
@@ -3434,7 +3384,6 @@
         ctx.drawImage(entry.canvas, tx - entry.pad, ty - entry.pad);
       }
 
-      // Paint inline <svg> vector shapes directly onto Canvas 2D at 60 FPS
       function paintInlineSvgElement(ctx, win, svgEl, sx, sy, scaleX, scaleY) {
         const sr = svgEl.getBoundingClientRect();
         if (sr.width <= 0 || sr.height <= 0) return;
@@ -3567,7 +3516,6 @@
         ctx.restore();
       }
 
-      // GPU Sprite-Cached Rotated Banner Painter (.congrats-banner & .comic-burst pop-in at 60 FPS!)
       function paintRotatedElement(ctx, doc, spriteCache, el, cs, mat, alpha, sx, sy, scaleX, scaleY) {
         const w = el.offsetWidth;
         const h = el.offsetHeight;
@@ -3673,7 +3621,6 @@
         ctx.restore();
       }
 
-      // Main recursive live DOM scene painter in true CSS stacking order (< 0.8ms per frame!)
       function paintLiveDomScene(ctx, doc, caches, sx, sy, sw, sh, outW, outH, canvasOnly) {
         const win = doc.defaultView;
         if (!win || !doc.body) return;
@@ -3718,7 +3665,6 @@
           const alpha = parentAlpha * (Number.isNaN(op) ? 1 : op);
           if (alpha <= 0.005) return;
 
-          // Rotated 2D HUD elements (.congrats-banner & .comic-burst)
           const tf = cs.transform;
           if (tf && tf !== 'none') {
             const mat = parseMatrix2D(tf);
@@ -3732,7 +3678,6 @@
           const hasBox = r.width > 0.2 && r.height > 0.2;
           const clipsChildren = cs.overflow === 'hidden' || cs.overflow === 'clip' || cs.overflowX === 'hidden' || cs.overflowY === 'hidden';
 
-          // Cull offscreen containers (e.g. .player-bar below cropped 9:16 stage!)
           if (hasBox && el !== doc.body && (clipsChildren || cs.position === 'relative' || cs.position === 'static')) {
             if (r.right < sx - 24 || r.left > sx + sw + 24 || r.bottom < sy - 24 || r.top > sy + sh + 24) {
               return;
@@ -3753,7 +3698,6 @@
             ctx.save();
             ctx.globalAlpha = alpha;
 
-            // 1. Outer Box Shadows (fast GPU rounded-rect fills)
             if (!isBgClipText && !coversFullCrop && el !== doc.body && cs.boxShadow && cs.boxShadow !== 'none') {
               const shadows = parseOuterBoxShadows(cs.boxShadow);
               if (shadows.length) {
@@ -3761,7 +3705,6 @@
               }
             }
 
-            // 2. Background Color & Cached CSS Gradients
             if (!isBgClipText) {
               const bgc = cs.backgroundColor;
               if (bgc && bgc !== 'rgba(0, 0, 0, 0)' && bgc !== 'transparent') {
@@ -3780,7 +3723,6 @@
               }
             }
 
-            // 3. Direct GPU Blit of <canvas>, <img>, <video>, <svg>
             if (tag === 'CANVAS') {
               if (el.width > 0 && el.height > 0) {
                 if (useFastGpuCanvasFilter && cs.filter && cs.filter !== 'none') {
@@ -3811,7 +3753,6 @@
             ctx.restore();
           }
 
-          // 4. Clip children if overflow: hidden
           let appliedClip = false;
           if (hasBox && clipsChildren && !coversFullCrop) {
             ctx.save();
@@ -3820,7 +3761,6 @@
             appliedClip = true;
           }
 
-          // 5. Cached Text Sprites + Z-Sorted Child Elements
           const childNodes = el.childNodes;
           const nLen = childNodes.length;
           if (nLen > 0) {
@@ -3833,7 +3773,6 @@
             for (let i = 0; i < nLen; i++) {
               const child = childNodes[i];
               if (child.nodeType === 3) {
-                // Fast check if text node has any non-whitespace char
                 const nv = child.nodeValue;
                 if (!nv || nv.search(/\S/) === -1) continue;
                 if (!fontPx) {
@@ -3883,7 +3822,6 @@
             ctx.restore();
           }
 
-          // 6. Borders (including accent side borders like .speed-hud's cyan left border!)
           if (intersectsCrop && !isBgClipText && !coversFullCrop) {
             const bt = (parseFloat(cs.borderTopWidth) || 0) * scaleY;
             const bl = (parseFloat(cs.borderLeftWidth) || 0) * scaleX;
@@ -3917,7 +3855,6 @@
         ctx.restore();
       }
 
-      // Mode 1: Direct 60 FPS GPU Canvas + Sprite-Cached DOM-to-Canvas2D Scene Stream
       async function createCompositeStageStream(cropInfo, viewW, viewH, fps, canvasOnly, wantAudio) {
         const doc = previewFrame.contentDocument;
         if (!doc) {
@@ -3930,7 +3867,7 @@
 
         const initialCanvases = Array.from(doc.querySelectorAll('canvas'));
         if (canvasOnly && initialCanvases.length === 0) {
-          throw new Error('ไม่พบแท็ก <canvas> ในโค้ด HTML นี้ กรุณาเปลี่ยนโหมดจับภาพเป็น "ดึง GPU 3D Canvas + UI โดยตรง"');
+          throw new Error('ไม่พบแท็ก <canvas> ในโค้ด HTML นี้');
         }
 
         const { sx, sy, sw, sh, outW, outH } = cropInfo;
@@ -3976,18 +3913,13 @@
         return stream;
       }
 
-      // Mode 2: Hardware Tab Capture + Exact Cropped Output Canvas at 60 FPS
       async function createTabCroppedStream(cropInfo, fps, wantAudio) {
         if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
-          throw new Error('กรอบพรีวิวนี้ไม่อนุญาตการขอสิทธิ์แชร์แท็บ — กรุณาใช้โหมด "ดึง GPU 3D Canvas + UI โดยตรง 60 FPS" หรือดาวน์โหลดแอปไปเปิดในแท็บเบราว์เซอร์ปกติ');
+          throw new Error('เบราว์เซอร์นี้ไม่รองรับการแชร์หน้าจอแท็บ — กรุณาใช้โหมดเรนเดอร์ทีละเฟรม 60 FPS แทน');
         }
 
         const displayStream = await navigator.mediaDevices.getDisplayMedia({
-          video: {
-            frameRate: { ideal: fps, max: fps },
-            width: { ideal: 3840 },
-            height: { ideal: 2160 }
-          },
+          video: { frameRate: { ideal: fps, max: fps }, width: { ideal: 3840 }, height: { ideal: 2160 } },
           audio: wantAudio,
           preferCurrentTab: true,
           selfBrowserSurface: 'include'
@@ -3995,8 +3927,6 @@
 
         const [rawVideoTrack] = displayStream.getVideoTracks();
         let regionCroppedByBrowser = false;
-
-        // Hide crop handles/mask inside captured region before cropping
         cropOverlayLayer.classList.add('recording-clean');
 
         if (rawVideoTrack && typeof window.CropTarget !== 'undefined' && typeof rawVideoTrack.cropTo === 'function') {
@@ -4009,8 +3939,6 @@
           }
         }
 
-        // Pipe through GPU <video> -> exact even-dimension outCanvas (outW x outH) at 60 FPS
-        // Works whether CropTarget succeeded OR in Safari/macOS via viewport coordinate cropping!
         const tabVideo = document.createElement('video');
         tabVideo.muted = true;
         tabVideo.playsInline = true;
@@ -4106,9 +4034,103 @@
         stagePickCropBtn.disabled = !currentHtmlDoc;
       }
 
-      let offlineStopRequested = false;
+      // Encode AudioBuffer to AAC/Opus packets with strict queue backpressure & timeout guard so Safari NEVER hangs!
+      async function encodeRenderedAudioWithGuard(renderedBuf, audioConfig, muxAudioCodec, onProgress) {
+        const sr = renderedBuf.sampleRate;
+        const aacAsc = sr === 44100 ? new Uint8Array([0x12, 0x10]) : new Uint8Array([0x11, 0x90]);
+        const formatsToTry = ['f32-planar', 'f32'];
 
-      // Server-grade Deterministic Frame-by-Frame 60 FPS + Offline Synthesized Audio Renderer (WebCodecs + OfflineAudioContext + Mp4Muxer)
+        for (const fmt of formatsToTry) {
+          const packets = [];
+          let encErr = null;
+          let sentDesc = false;
+
+          const aEncoder = new AudioEncoder({
+            output: (chunk, meta) => {
+              if (!sentDesc) {
+                sentDesc = true;
+                if (muxAudioCodec === 'aac') {
+                  meta = meta || {};
+                  meta.decoderConfig = Object.assign(
+                    { codec: audioConfig.codec, sampleRate: sr, numberOfChannels: 2 },
+                    meta.decoderConfig || {}
+                  );
+                  if (!meta.decoderConfig.description) {
+                    meta.decoderConfig.description = aacAsc;
+                  }
+                }
+              }
+              packets.push({ chunk, meta });
+            },
+            error: err => { encErr = err || new Error('AudioEncoder error'); }
+          });
+
+          try {
+            aEncoder.configure(audioConfig);
+            const ch0 = renderedBuf.getChannelData(0);
+            const ch1 = renderedBuf.numberOfChannels > 1 ? renderedBuf.getChannelData(1) : ch0;
+            const totalSamples = renderedBuf.length;
+            const chunkFrames = 1024;
+            let chunkCounter = 0;
+
+            for (let offset = 0; offset < totalSamples; offset += chunkFrames) {
+              if (encErr || aEncoder.state === 'closed') break;
+
+              const count = Math.min(chunkFrames, totalSamples - offset);
+              const bufData = new Float32Array(count * 2);
+              if (fmt === 'f32-planar') {
+                bufData.set(ch0.subarray(offset, offset + count), 0);
+                bufData.set(ch1.subarray(offset, offset + count), count);
+              } else {
+                for (let i = 0; i < count; i++) {
+                  bufData[i * 2] = ch0[offset + i];
+                  bufData[i * 2 + 1] = ch1[offset + i];
+                }
+              }
+
+              const ad = new AudioData({
+                format: fmt,
+                sampleRate: sr,
+                numberOfFrames: count,
+                numberOfChannels: 2,
+                timestamp: Math.round((offset * 1000000) / sr),
+                data: bufData
+              });
+              aEncoder.encode(ad);
+              ad.close();
+
+              chunkCounter++;
+              // Yield regularly & honor AudioToolbox queue backpressure so Safari IPC never deadlocks!
+              if (chunkCounter % 12 === 0 || aEncoder.encodeQueueSize > 8) {
+                if (onProgress) {
+                  onProgress(Math.min(99, Math.round((offset / totalSamples) * 100)));
+                }
+                let spins = 0;
+                while (aEncoder.encodeQueueSize > 8 && !encErr && aEncoder.state === 'configured' && spins++ < 80) {
+                  await new Promise(r => setTimeout(r, 4));
+                }
+                await new Promise(r => setTimeout(r, 0));
+              }
+            }
+
+            if (!encErr && aEncoder.state === 'configured') {
+              await raceWithTimeout(aEncoder.flush(), 4500);
+            }
+            if (aEncoder.state !== 'closed') {
+              try { aEncoder.close(); } catch (e) {}
+            }
+
+            if (!encErr && packets.length > 0) {
+              return packets;
+            }
+          } catch (e) {
+            try { if (aEncoder.state !== 'closed') aEncoder.close(); } catch (err) {}
+          }
+        }
+        return [];
+      }
+
+      // Server-grade Deterministic Frame-by-Frame 60 FPS + Non-Hanging Offline Synthesized Audio Renderer
       async function runOfflineWebCodecsRender(cropInfo, fps, bitrate, durationMode, targetSec, wantAudio) {
         if (typeof window.VideoEncoder === 'undefined' || typeof window.VideoFrame === 'undefined' || typeof window.Mp4Muxer === 'undefined') {
           throw new Error('เบราว์เซอร์นี้ยังไม่รองรับ WebCodecs — กรุณาใช้โหมด "อัดสดแบบเรียลไทม์ 60 FPS" แทน');
@@ -4134,10 +4156,9 @@
           } catch (e) {}
         }
         if (!selectedConfig) {
-          throw new Error('ชิปเข้ารหัสของเครื่องไม่รองรับขนาด ' + outW + 'x' + outH + ' ในโหมด Offline กรุณาลองเลือกความละเอียด 720p');
+          throw new Error('ชิปเข้ารหัสของเครื่องไม่รองรับขนาด ' + outW + 'x' + outH + ' กรุณาลองเลือกความละเอียด 720p');
         }
 
-        // Detect WebCodecs AudioEncoder support (AAC mp4a.40.2 preferred for iOS/QuickTime/Safari & Chrome)
         let audioConfig = null;
         let muxAudioCodec = 'aac';
         if (wantAudio && typeof window.AudioEncoder !== 'undefined' && typeof window.AudioData !== 'undefined') {
@@ -4162,24 +4183,11 @@
           try { await Promise.race([doc.fonts.ready, new Promise(r => setTimeout(r, 300))]); } catch (e) {}
         }
 
-        const muxerOptions = {
-          target: new window.Mp4Muxer.ArrayBufferTarget(),
-          video: { codec: 'avc', width: outW, height: outH },
-          fastStart: 'in-memory'
-        };
-        if (audioConfig) {
-          muxerOptions.audio = {
-            codec: muxAudioCodec,
-            sampleRate: audioConfig.sampleRate,
-            numberOfChannels: audioConfig.numberOfChannels
-          };
-        }
-
-        const muxer = new window.Mp4Muxer.Muxer(muxerOptions);
-
+        // Buffer video packets first so Mp4Muxer is constructed with exact verified video+audio track presence!
+        const videoPackets = [];
         let encoderError = null;
         const encoder = new VideoEncoder({
-          output: (chunk, meta) => muxer.addVideoChunk(chunk, meta),
+          output: (chunk, meta) => videoPackets.push({ chunk, meta }),
           error: err => { encoderError = err; }
         });
         encoder.configure(selectedConfig);
@@ -4209,7 +4217,6 @@
         stagePickCropBtn.disabled = true;
         recTimerBox.classList.add('active');
 
-        // Start Offline Virtual Clock & Audio Graph Recorder BEFORE clicking start overlay so t=0 SFX are captured!
         if (typeof pWin.__startOfflineClock === 'function') {
           pWin.__startOfflineClock();
         }
@@ -4254,98 +4261,54 @@
 
           if (encoderError) throw encoderError;
 
-          await encoder.flush();
+          await raceWithTimeout(encoder.flush(), 6000);
           encoder.close();
 
-          // Render & Mux Offline Synthesized Stereo Audio Track!
-          let hasEncodedAudio = false;
+          let audioPackets = [];
           const totalDurSec = frameIdx / fps;
           if (audioConfig && totalDurSec > 0.05 && typeof pWin.__renderOfflineAudioBuffer === 'function') {
             try {
-              recTimerText.textContent = 'กำลังรวมเสียงสังเคราะห์...';
+              recTimerText.textContent = 'กำลังรวมเสียงสังเคราะห์ 10%...';
               await new Promise(r => setTimeout(r, 0));
 
-              const renderedBuf = await pWin.__renderOfflineAudioBuffer(totalDurSec, audioConfig.sampleRate);
+              const renderedBuf = await raceWithTimeout(
+                pWin.__renderOfflineAudioBuffer(totalDurSec, audioConfig.sampleRate),
+                5000
+              );
+
               if (renderedBuf && renderedBuf.length > 0) {
-                const sr = renderedBuf.sampleRate;
-                const aacAsc = sr === 44100 ? new Uint8Array([0x12, 0x10]) : new Uint8Array([0x11, 0x90]);
-                let sentAudioDesc = false;
-
-                const aEncoder = new AudioEncoder({
-                  output: (chunk, meta) => {
-                    if (!sentAudioDesc) {
-                      sentAudioDesc = true;
-                      if (muxAudioCodec === 'aac') {
-                        meta = meta || {};
-                        meta.decoderConfig = Object.assign(
-                          { codec: audioConfig.codec, sampleRate: sr, numberOfChannels: 2 },
-                          meta.decoderConfig || {}
-                        );
-                        if (!meta.decoderConfig.description) {
-                          meta.decoderConfig.description = aacAsc;
-                        }
-                      }
-                    }
-                    muxer.addAudioChunk(chunk, meta);
-                    hasEncodedAudio = true;
-                  },
-                  error: () => {}
-                });
-                aEncoder.configure(audioConfig);
-
-                const ch0 = renderedBuf.getChannelData(0);
-                const ch1 = renderedBuf.numberOfChannels > 1 ? renderedBuf.getChannelData(1) : ch0;
-                const totalSamples = renderedBuf.length;
-                const chunkFrames = 1024;
-
-                // Detect preferred AudioData sample layout ('f32-planar' vs 'f32')
-                let usePlanar = false;
-                try {
-                  const testAd = new AudioData({
-                    format: 'f32',
-                    sampleRate: sr,
-                    numberOfFrames: 2,
-                    numberOfChannels: 2,
-                    timestamp: 0,
-                    data: new Float32Array(4)
-                  });
-                  testAd.close();
-                } catch (e) {
-                  usePlanar = true;
-                }
-
-                for (let offset = 0; offset < totalSamples; offset += chunkFrames) {
-                  const count = Math.min(chunkFrames, totalSamples - offset);
-                  const bufData = new Float32Array(count * 2);
-                  if (usePlanar) {
-                    bufData.set(ch0.subarray(offset, offset + count), 0);
-                    bufData.set(ch1.subarray(offset, offset + count), count);
-                  } else {
-                    for (let i = 0; i < count; i++) {
-                      bufData[i * 2] = ch0[offset + i];
-                      bufData[i * 2 + 1] = ch1[offset + i];
-                    }
-                  }
-                  const ad = new AudioData({
-                    format: usePlanar ? 'f32-planar' : 'f32',
-                    sampleRate: sr,
-                    numberOfFrames: count,
-                    numberOfChannels: 2,
-                    timestamp: Math.round((offset * 1000000) / sr),
-                    data: bufData
-                  });
-                  aEncoder.encode(ad);
-                  ad.close();
-                }
-
-                await aEncoder.flush();
-                aEncoder.close();
+                audioPackets = await encodeRenderedAudioWithGuard(
+                  renderedBuf,
+                  audioConfig,
+                  muxAudioCodec,
+                  pct => { recTimerText.textContent = `กำลังรวมเสียงสังเคราะห์ ${pct}%...`; }
+                );
               }
             } catch (audioErr) {
-              // Keep video intact even if browser audio encoder declined
+              audioPackets = [];
             }
           }
 
+          const muxerOptions = {
+            target: new window.Mp4Muxer.ArrayBufferTarget(),
+            video: { codec: 'avc', width: outW, height: outH },
+            fastStart: 'in-memory'
+          };
+          if (audioPackets.length > 0 && audioConfig) {
+            muxerOptions.audio = {
+              codec: muxAudioCodec,
+              sampleRate: audioConfig.sampleRate,
+              numberOfChannels: audioConfig.numberOfChannels
+            };
+          }
+
+          const muxer = new window.Mp4Muxer.Muxer(muxerOptions);
+          for (let i = 0; i < videoPackets.length; i++) {
+            muxer.addVideoChunk(videoPackets[i].chunk, videoPackets[i].meta);
+          }
+          for (let i = 0; i < audioPackets.length; i++) {
+            muxer.addAudioChunk(audioPackets[i].chunk, audioPackets[i].meta);
+          }
           muxer.finalize();
 
           const mp4Blob = new Blob([muxer.target.buffer], { type: 'video/mp4' });
@@ -4356,7 +4319,7 @@
 
           const videoDurSec = totalDurSec.toFixed(1);
           const sizeMb = (mp4Blob.size / (1024 * 1024)).toFixed(2);
-          const audioTag = hasEncodedAudio ? ' + เสียงสังเคราะห์ Stereo' : '';
+          const audioTag = audioPackets.length > 0 ? ' + เสียงสังเคราะห์ Stereo' : '';
           outputSpecs.innerHTML =
             `<span>รูปแบบไฟล์: <strong>MP4 (CFR ${fps}.0 FPS แท้${audioTag})</strong></span>` +
             `<span>ขนาดเอาต์พุต: <strong>${outW} × ${outH} px (${frameIdx} เฟรม)</strong></span>` +
@@ -4412,7 +4375,6 @@
         try {
           recordBtn.disabled = true;
 
-          // Synchronously unlock & pre-warm Web Audio synthesizer capture inside user tap gesture (critical on iPadOS/Safari!)
           if (wantAudio && mode !== 'tab' && !restartOnRecord.checked) {
             try {
               const pWin = previewFrame.contentWindow;
@@ -4429,7 +4391,7 @@
               recordBtn.disabled = false;
               cropOverlayLayer.classList.remove('recording-clean');
               showNotice(
-                'ไม่สามารถเริ่มจับภาพแท็บได้ (อาจกดยกเลิกหรืออยู่ในกรอบ Sandbox) — คุณสามารถใช้โหมด "ดึง GPU 3D Canvas + UI โดยตรง 60 FPS" แทนได้ทันที',
+                'ไม่สามารถเริ่มจับภาพแท็บได้ — คุณสามารถใช้โหมด "เรนเดอร์ทีละเฟรม 60 FPS แท้ 100%" แทนได้ทันที',
                 'error'
               );
               return;
@@ -4556,7 +4518,6 @@
         a.remove();
       });
 
-      // Initialize stage layout
       updateStageLayout();
     })();
   </script>
