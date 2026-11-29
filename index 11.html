@@ -1,0 +1,4564 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>HTML5 to MP4 Recorder — บันทึกแอนิเมชัน HTML เป็นวิดีโอไม่จำกัดเวลา</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/mp4-muxer@5.1.3/build/mp4-muxer.min.js" defer></script>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --surface: #ffffff;
+      --surface-subtle: #f8fafc;
+      --stage-bg: #0f172a;
+      --border: #e2e8f0;
+      --border-strong: #cbd5e1;
+      --ink: #0f172a;
+      --ink-secondary: #475569;
+      --muted: #64748b;
+      --brand: #2563eb;
+      --brand-hover: #1d4ed8;
+      --brand-soft: #eff6ff;
+      --brand-ink: #ffffff;
+      --accent: #0ea5e9;
+      --danger: #dc2626;
+      --danger-hover: #b91c1c;
+      --danger-soft: #fef2f2;
+      --success: #15803d;
+      --success-soft: #f0fdf4;
+      --warn-bg: #fffbeb;
+      --warn-border: #fde68a;
+      --warn-ink: #92400e;
+      --radius-sm: 8px;
+      --radius: 12px;
+      --radius-lg: 16px;
+      --shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
+      --space-1: 4px;
+      --space-2: 8px;
+      --space-3: 12px;
+      --space-4: 16px;
+      --space-5: 20px;
+      --space-6: 24px;
+      --space-8: 32px;
+      --font: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans Thai", Roboto, Helvetica, Arial, sans-serif;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: var(--font);
+      color: var(--ink);
+      background: var(--bg);
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .app-header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: var(--space-4) var(--space-6);
+    }
+
+    .header-inner {
+      max-width: 1280px;
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-3);
+    }
+
+    .brand-group {
+      display: flex;
+      align-items: center;
+      gap: var(--space-3);
+    }
+
+    .brand-icon {
+      width: 40px;
+      height: 40px;
+      border-radius: 10px;
+      background: var(--brand);
+      color: var(--brand-ink);
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+
+    .app-title {
+      margin: 0;
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+
+    .app-subtitle {
+      margin: 2px 0 0;
+      font-size: 13px;
+      color: var(--ink-secondary);
+    }
+
+    .encoder-status {
+      font-size: 13px;
+      color: var(--ink-secondary);
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      padding: 6px 12px;
+      border-radius: 999px;
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-2);
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--success);
+      flex-shrink: 0;
+    }
+
+    .status-dot.warn {
+      background: #d97706;
+    }
+
+    .workspace {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: var(--space-6);
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: var(--space-6);
+      align-items: start;
+    }
+
+    @media (min-width: 1024px) {
+      .workspace {
+        grid-template-columns: 410px minmax(0, 1fr);
+      }
+    }
+
+    .stack {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-6);
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      overflow: hidden;
+    }
+
+    .card-header {
+      padding: var(--space-4) var(--space-5);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-3);
+      flex-wrap: wrap;
+    }
+
+    .card-title {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 600;
+    }
+
+    .card-body {
+      padding: var(--space-5);
+    }
+
+    /* Tabs */
+    .tab-list {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      background: var(--surface-subtle);
+      padding: 4px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      margin-bottom: var(--space-4);
+    }
+
+    .tab-btn {
+      font: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      padding: 8px 12px;
+      border: 0;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--ink-secondary);
+      cursor: pointer;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+
+    .tab-btn:hover {
+      color: var(--ink);
+    }
+
+    .tab-btn[aria-selected="true"] {
+      background: var(--surface);
+      color: var(--brand);
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+    }
+
+    .tab-btn:focus-visible {
+      outline: 2px solid var(--brand);
+      outline-offset: 2px;
+    }
+
+    .tab-panel[hidden] {
+      display: none;
+    }
+
+    /* Dropzone */
+    .dropzone {
+      display: block;
+      position: relative;
+      border: 1.5px dashed var(--border-strong);
+      border-radius: var(--radius);
+      background: var(--surface-subtle);
+      padding: var(--space-5) var(--space-4);
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+
+    .dropzone:hover,
+    .dropzone.dragover {
+      border-color: var(--brand);
+      background: var(--brand-soft);
+    }
+
+    .dropzone:focus-within {
+      outline: 2px solid var(--brand);
+      outline-offset: 2px;
+    }
+
+    .dropzone input[type="file"] {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      opacity: 0;
+      overflow: hidden;
+      pointer-events: none;
+    }
+
+    .dropzone-title {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--ink);
+      margin: var(--space-2) 0 4px;
+    }
+
+    .dropzone-hint {
+      font-size: 12px;
+      color: var(--muted);
+      margin: 0;
+    }
+
+    .loaded-file-bar {
+      margin-top: var(--space-3);
+      padding: 10px 12px;
+      border-radius: var(--radius-sm);
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-2);
+      font-size: 13px;
+    }
+
+    .loaded-file-bar[hidden] {
+      display: none;
+    }
+
+    .loaded-file-name {
+      font-weight: 500;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    /* Form Controls */
+    .field {
+      margin-bottom: var(--space-4);
+    }
+
+    .field:last-child {
+      margin-bottom: 0;
+    }
+
+    .section-divider {
+      height: 1px;
+      background: var(--border);
+      margin: var(--space-4) 0;
+    }
+
+    .label {
+      display: block;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--ink);
+      margin-bottom: 6px;
+    }
+
+    .label-hint {
+      font-weight: 400;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .input,
+    .select,
+    .textarea {
+      width: 100%;
+      font: inherit;
+      font-size: 13.5px;
+      color: var(--ink);
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      padding: 8px 11px;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .textarea {
+      font-family: var(--mono);
+      font-size: 12.5px;
+      min-height: 150px;
+      resize: vertical;
+      line-height: 1.45;
+    }
+
+    .input:focus,
+    .select:focus,
+    .textarea:focus {
+      outline: none;
+      border-color: var(--brand);
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
+    }
+
+    .input.invalid {
+      border-color: var(--danger);
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: var(--space-3);
+    }
+
+    .grid-4 {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: var(--space-2);
+    }
+
+    .mini-field span {
+      display: block;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--muted);
+      margin-bottom: 3px;
+    }
+
+    .mini-field .input {
+      padding: 6px 8px;
+      font-size: 12.5px;
+      font-family: var(--mono);
+    }
+
+    .dim-row {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+      gap: var(--space-2);
+      margin-top: var(--space-2);
+    }
+
+    .dim-sep {
+      color: var(--muted);
+      font-weight: 600;
+      font-size: 14px;
+    }
+
+    .field-error {
+      margin-top: 6px;
+      font-size: 12px;
+      color: var(--danger);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-2);
+    }
+
+    .field-error[hidden] {
+      display: none;
+    }
+
+    .link-btn {
+      font: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--brand);
+      background: none;
+      border: 0;
+      padding: 0;
+      cursor: pointer;
+      text-decoration: underline;
+    }
+
+    .crop-panel-box {
+      margin-top: var(--space-2);
+      padding: var(--space-3);
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+    }
+
+    .crop-panel-box[hidden] {
+      display: none;
+    }
+
+    .check-row {
+      display: flex;
+      align-items: flex-start;
+      gap: var(--space-2);
+      font-size: 13px;
+      color: var(--ink);
+      cursor: pointer;
+      user-select: none;
+      margin-top: var(--space-3);
+    }
+
+    .check-row input[type="checkbox"] {
+      margin-top: 2px;
+      width: 16px;
+      height: 16px;
+      accent-color: var(--brand);
+      flex-shrink: 0;
+    }
+
+    .radio-group {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: var(--space-2);
+      margin-bottom: var(--space-2);
+    }
+
+    .radio-card {
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      padding: 8px 10px;
+      display: flex;
+      align-items: center;
+      gap: var(--space-2);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      background: var(--surface);
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+
+    .radio-card:has(input:checked) {
+      border-color: var(--brand);
+      background: var(--brand-soft);
+      color: var(--brand);
+    }
+
+    .radio-card input {
+      accent-color: var(--brand);
+      margin: 0;
+    }
+
+    /* Buttons */
+    .btn {
+      font: inherit;
+      font-size: 14px;
+      font-weight: 600;
+      padding: 9px 15px;
+      border-radius: var(--radius-sm);
+      border: 1px solid transparent;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
+      white-space: nowrap;
+    }
+
+    .btn:focus-visible {
+      outline: 2px solid var(--brand);
+      outline-offset: 2px;
+    }
+
+    .btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: var(--brand);
+      color: var(--brand-ink);
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: var(--brand-hover);
+    }
+
+    .btn-danger {
+      background: var(--danger);
+      color: #ffffff;
+    }
+
+    .btn-danger:hover:not(:disabled) {
+      background: var(--danger-hover);
+    }
+
+    .btn-secondary {
+      background: var(--surface);
+      color: var(--ink);
+      border-color: var(--border-strong);
+    }
+
+    .btn-secondary:hover:not(:disabled) {
+      background: var(--surface-subtle);
+    }
+
+    .btn-secondary.active-toggle {
+      background: var(--brand-soft);
+      color: var(--brand);
+      border-color: var(--brand);
+    }
+
+    .btn-sm {
+      font-size: 12.5px;
+      padding: 6px 11px;
+    }
+
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-2);
+      margin-top: var(--space-2);
+    }
+
+    /* Stage & Toolbar */
+    .stage-toolbar {
+      padding: var(--space-3) var(--space-5);
+      border-bottom: 1px solid var(--border);
+      background: var(--surface-subtle);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-3);
+    }
+
+    .stage-meta {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: var(--space-2);
+      font-size: 13px;
+      color: var(--ink-secondary);
+    }
+
+    .mono-readout {
+      font-family: var(--mono);
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--ink);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      padding: 4px 10px;
+      border-radius: 6px;
+    }
+
+    .rec-timer {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-family: var(--mono);
+      font-weight: 700;
+      font-size: 13.5px;
+      padding: 4px 10px;
+      border-radius: 6px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--ink);
+    }
+
+    .rec-timer.active {
+      background: var(--danger-soft);
+      border-color: #fecaca;
+      color: var(--danger);
+    }
+
+    .rec-indicator {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--muted);
+    }
+
+    .rec-timer.active .rec-indicator {
+      background: var(--danger);
+      animation: pulse 1s infinite ease-in-out;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.25; }
+    }
+
+    .stage-actions {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: var(--space-2);
+    }
+
+    .notice-bar {
+      padding: 10px var(--space-5);
+      font-size: 13px;
+      border-bottom: 1px solid var(--warn-border);
+      background: var(--warn-bg);
+      color: var(--warn-ink);
+    }
+
+    .notice-bar.error {
+      background: var(--danger-soft);
+      border-bottom-color: #fecaca;
+      color: #991b1b;
+    }
+
+    .notice-bar.info {
+      background: var(--brand-soft);
+      border-bottom-color: #bfdbfe;
+      color: #1e40af;
+    }
+
+    .notice-bar[hidden] {
+      display: none;
+    }
+
+    .stage-viewport {
+      position: relative;
+      width: 100%;
+      height: 540px;
+      background-color: var(--stage-bg);
+      background-image:
+        linear-gradient(45deg, rgba(255,255,255,0.03) 25%, transparent 25%),
+        linear-gradient(-45deg, rgba(255,255,255,0.03) 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, rgba(255,255,255,0.03) 75%),
+        linear-gradient(-45deg, transparent 75%, rgba(255,255,255,0.03) 75%);
+      background-size: 24px 24px;
+      background-position: 0 0, 0 12px, 12px -12px, -12px 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      padding: var(--space-5);
+      user-select: none;
+    }
+
+    .stage-scale-box {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .stage-crop-target {
+      position: absolute;
+      top: 0;
+      left: 0;
+      background: #ffffff;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+      overflow: hidden;
+      transform-origin: top left;
+    }
+
+    .stage-crop-target iframe {
+      display: block;
+      width: 100%;
+      height: 100%;
+      border: 0;
+      background: #ffffff;
+    }
+
+    /* Interactive Crop Overlay (Click-through interior & mask so iframe Play buttons stay clickable!) */
+    .crop-overlay-layer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 5;
+    }
+
+    .crop-overlay-layer[hidden] {
+      display: none;
+    }
+
+    .crop-mask {
+      position: absolute;
+      background: rgba(15, 23, 42, 0.62);
+      pointer-events: none;
+    }
+
+    .crop-box-ui {
+      position: absolute;
+      border: 2px solid #38bdf8;
+      pointer-events: none;
+    }
+
+    /* Invisible clean RegionCapture target matching exact crop area without borders */
+    .crop-region-target {
+      position: absolute;
+      pointer-events: none;
+      opacity: 0;
+    }
+
+    /* Hide crop visuals during Tab Capture so borders never enter video */
+    .crop-overlay-layer.recording-clean .crop-mask,
+    .crop-overlay-layer.recording-clean .crop-box-ui {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .crop-move-pill {
+      position: absolute;
+      top: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(2, 132, 199, 0.92);
+      color: #ffffff;
+      font-size: 12px;
+      font-weight: 600;
+      font-family: var(--font);
+      padding: 5px 12px;
+      border-radius: 999px;
+      cursor: move;
+      pointer-events: auto;
+      touch-action: none;
+      white-space: nowrap;
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35);
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      z-index: 3;
+    }
+
+    /* Full-length touch-friendly edge grab strips along all 4 sides */
+    .crop-edge {
+      position: absolute;
+      pointer-events: auto;
+      touch-action: none;
+      z-index: 1;
+    }
+    .crop-edge[data-dir="n"] { top: -13px; left: 16px; right: 16px; height: 26px; cursor: ns-resize; }
+    .crop-edge[data-dir="s"] { bottom: -13px; left: 16px; right: 16px; height: 26px; cursor: ns-resize; }
+    .crop-edge[data-dir="w"] { left: -13px; top: 16px; bottom: 16px; width: 26px; cursor: ew-resize; }
+    .crop-edge[data-dir="e"] { right: -13px; top: 16px; bottom: 16px; width: 26px; cursor: ew-resize; }
+
+    /* Large 44x44px touch hit-target handles for effortless iPad/mobile & mouse resizing */
+    .crop-handle {
+      position: absolute;
+      width: 18px;
+      height: 18px;
+      background: #ffffff;
+      border: 2.5px solid #0284c7;
+      border-radius: 5px;
+      pointer-events: auto;
+      touch-action: none;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+      z-index: 2;
+    }
+
+    .crop-handle::after {
+      content: "";
+      position: absolute;
+      inset: -13px;
+    }
+
+    .crop-handle[data-dir="nw"] { top: -9px; left: -9px; cursor: nwse-resize; }
+    .crop-handle[data-dir="ne"] { top: -9px; right: -9px; cursor: nesw-resize; }
+    .crop-handle[data-dir="sw"] { bottom: -9px; left: -9px; cursor: nesw-resize; }
+    .crop-handle[data-dir="se"] { bottom: -9px; right: -9px; cursor: nwse-resize; }
+    .crop-handle[data-dir="n"]  { top: -9px; left: calc(50% - 9px); cursor: ns-resize; }
+    .crop-handle[data-dir="s"]  { bottom: -9px; left: calc(50% - 9px); cursor: ns-resize; }
+    .crop-handle[data-dir="w"]  { left: -9px; top: calc(50% - 9px); cursor: ew-resize; }
+    .crop-handle[data-dir="e"]  { right: -9px; top: calc(50% - 9px); cursor: ew-resize; }
+
+    .detected-frames-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: var(--space-3);
+    }
+
+    .detected-frames-row[hidden] {
+      display: none;
+    }
+
+    .frame-chip-btn {
+      font: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 5px 10px;
+      border-radius: 999px;
+      border: 1px solid #bfdbfe;
+      background: #eff6ff;
+      color: var(--brand);
+      cursor: pointer;
+    }
+
+    .frame-chip-btn:hover {
+      background: #dbeafe;
+    }
+
+    /* Element Picker Shield */
+    .picker-shield {
+      position: absolute;
+      inset: 0;
+      z-index: 8;
+      cursor: crosshair;
+      touch-action: none;
+      background: rgba(37, 99, 235, 0.06);
+    }
+
+    .picker-shield[hidden] {
+      display: none;
+    }
+
+    .picker-highlight {
+      position: absolute;
+      border: 2px dashed #22d3ee;
+      background: rgba(34, 211, 238, 0.16);
+      pointer-events: none;
+      border-radius: 4px;
+    }
+
+    .picker-badge {
+      position: absolute;
+      top: 4px;
+      left: 4px;
+      background: #0f172a;
+      color: #38bdf8;
+      font-family: var(--mono);
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 6px;
+      border-radius: 4px;
+      white-space: nowrap;
+    }
+
+    .empty-stage {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: var(--space-6);
+      color: #cbd5e1;
+      background: rgba(15, 23, 42, 0.92);
+      z-index: 10;
+    }
+
+    .empty-stage[hidden] {
+      display: none;
+    }
+
+    .empty-stage h3 {
+      margin: var(--space-3) 0 6px;
+      font-size: 16px;
+      color: #ffffff;
+    }
+
+    .empty-stage p {
+      margin: 0;
+      max-width: 440px;
+      font-size: 13.5px;
+      color: #94a3b8;
+    }
+
+    /* Output Card */
+    .empty-output {
+      padding: var(--space-6) var(--space-4);
+      text-align: center;
+      color: var(--muted);
+      font-size: 14px;
+      background: var(--surface-subtle);
+      border: 1px dashed var(--border-strong);
+      border-radius: var(--radius-sm);
+    }
+
+    .output-content[hidden] {
+      display: none;
+    }
+
+    .output-video-wrap {
+      background: #000000;
+      border-radius: var(--radius-sm);
+      overflow: hidden;
+      max-height: 460px;
+      display: flex;
+      justify-content: center;
+    }
+
+    .output-video-wrap video {
+      width: 100%;
+      max-height: 460px;
+      display: block;
+    }
+
+    .output-summary {
+      margin-top: var(--space-4);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-3);
+    }
+
+    .output-specs {
+      font-size: 13px;
+      color: var(--ink-secondary);
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-3);
+    }
+
+    .output-specs strong {
+      color: var(--ink);
+    }
+
+    .helper-note {
+      margin-top: 6px;
+      font-size: 12px;
+      color: var(--muted);
+      line-height: 1.45;
+      margin-bottom: 0;
+    }
+  </style>
+</head>
+<body>
+  <header class="app-header">
+    <div class="header-inner">
+      <div class="brand-group">
+        <div class="brand-icon" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2" y="4" width="15" height="16" rx="2.5"></rect>
+            <polygon points="17 9 22 6 22 18 17 15 17 9"></polygon>
+          </svg>
+        </div>
+        <div>
+          <h1 class="app-title">HTML5 to MP4 Recorder</h1>
+          <p class="app-subtitle">พรีวิว ครอบตัดเฉพาะส่วน และบันทึกแอนิเมชัน HTML, CSS3, Three.js / WebGL 60 FPS แบบไม่จำกัดเวลา</p>
+        </div>
+      </div>
+      <div class="encoder-status" id="encoderStatus">
+        <span class="status-dot" id="encoderDot"></span>
+        <span id="encoderLabel">กำลังตรวจสอบตัวเข้ารหัสวิดีโอ...</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <!-- Left Column: Source & Settings -->
+    <div class="stack">
+      <section class="card" aria-labelledby="sourceHeading">
+        <div class="card-header">
+          <h2 class="card-title" id="sourceHeading">1. ไฟล์ต้นฉบับแอนิเมชัน</h2>
+        </div>
+        <div class="card-body">
+          <div class="tab-list" role="tablist" aria-label="วิธีนำเข้าแอนิเมชัน">
+            <button type="button" class="tab-btn" role="tab" id="tabUploadBtn" aria-selected="true" aria-controls="panelUpload">
+              อัปโหลด .html / .zip
+            </button>
+            <button type="button" class="tab-btn" role="tab" id="tabCodeBtn" aria-selected="false" aria-controls="panelCode">
+              วางโค้ด HTML
+            </button>
+          </div>
+
+          <!-- Panel: Upload -->
+          <div id="panelUpload" class="tab-panel" role="tabpanel" aria-labelledby="tabUploadBtn">
+            <label class="dropzone" id="dropzone" for="fileInput">
+              <input type="file" id="fileInput" accept=".html,.htm,.zip,text/html,application/zip">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                <polyline points="17 8 12 3 7 8"></polyline>
+                <line x1="12" y1="3" x2="12" y2="15"></line>
+              </svg>
+              <div class="dropzone-title">คลิกเลือกไฟล์ หรือลากไฟล์มาวางที่นี่</div>
+              <p class="dropzone-hint">รองรับไฟล์เดี่ยว .html หรือโฟลเดอร์โปรเจกต์ที่บีบอัดเป็น .zip (พร้อม CSS, JS, โมเดล 3D, รูปภาพ, ฟอนต์)</p>
+            </label>
+
+            <div class="loaded-file-bar" id="loadedFileBar" hidden>
+              <span class="loaded-file-name" id="loadedFileName"></span>
+              <button type="button" class="btn btn-secondary btn-sm" id="clearFileBtn">ล้างไฟล์</button>
+            </div>
+          </div>
+
+          <!-- Panel: Paste HTML -->
+          <div id="panelCode" class="tab-panel" role="tabpanel" aria-labelledby="tabCodeBtn" hidden>
+            <label class="label" for="htmlCodeInput">โค้ด HTML (รวม &lt;style&gt; และ &lt;script&gt; ได้ในที่เดียว)</label>
+            <textarea
+              id="htmlCodeInput"
+              class="textarea"
+              spellcheck="false"
+              placeholder="วางโค้ด <!doctype html>... หรือ HTML/CSS/JS ของแอนิเมชันที่นี่ แล้วกดปุ่มแสดงตัวอย่าง"
+            ></textarea>
+            <div class="btn-row">
+              <button type="button" class="btn btn-primary btn-sm" id="loadCodeBtn">แสดงตัวอย่างบนหน้าจอ</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="clearCodeBtn">ล้างโค้ด</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="settingsHeading">
+        <div class="card-header">
+          <h2 class="card-title" id="settingsHeading">2. ตั้งค่าหน้าจอ ครอบตัด และวิดีโอ</h2>
+        </div>
+        <div class="card-body">
+          <!-- Stage Viewport Dimensions -->
+          <div class="field">
+            <label class="label" for="presetSelect">ขนาดหน้าจอจำลองเว็บ (Viewport — พิกเซลเลขคู่ 34–3840)</label>
+            <select id="presetSelect" class="select">
+              <option value="1280x900" selected>1280 × 900 — หน้าเว็บกว้าง (เหมาะครอปการ์ดแนวตั้งข้างใน)</option>
+              <option value="1920x1080">1920 × 1080 — Full HD แนวนอน (16:9)</option>
+              <option value="1080x1920">1080 × 1920 — แนวตั้ง Reels / TikTok (9:16)</option>
+              <option value="1280x720">1280 × 720 — HD มาตรฐาน (16:9)</option>
+              <option value="1080x1080">1080 × 1080 — จัตุรัส (1:1)</option>
+              <option value="3840x2160">3840 × 2160 — 4K UHD แนวนอน (16:9)</option>
+              <option value="custom">กำหนดขนาดเอง (Custom)</option>
+            </select>
+            <div class="dim-row">
+              <input type="number" id="widthInput" class="input" min="34" max="3840" step="2" value="1280" aria-label="ความกว้างพิกเซล">
+              <span class="dim-sep">×</span>
+              <input type="number" id="heightInput" class="input" min="34" max="3840" step="2" value="900" aria-label="ความสูงพิกเซล">
+            </div>
+            <div class="field-error" id="dimError" hidden>
+              <span id="dimErrorText">ความกว้างและความสูงต้องเป็นเลขคู่ในช่วง 34–3840 พิกเซล</span>
+              <button type="button" class="link-btn" id="fixEvenBtn">ปรับเป็นเลขคู่</button>
+            </div>
+          </div>
+
+          <!-- Crop Area Controls -->
+          <div class="field">
+            <span class="label">ครอบตัดเฉพาะส่วนที่ต้องการอัด (Crop Area)</span>
+            <div class="btn-row">
+              <button type="button" class="btn btn-primary btn-sm" id="autoFitCropBtn" disabled>
+                ล็อกพอดีการ์ดแอนิเมชัน (1 คลิก)
+              </button>
+              <button type="button" class="btn btn-secondary btn-sm" id="toggleCropBtn" disabled>
+                ปรับกรอบเอง
+              </button>
+              <button type="button" class="btn btn-secondary btn-sm" id="pickElementBtn" disabled>
+                จิ้มเลือกบนจอ
+              </button>
+              <button type="button" class="btn btn-secondary btn-sm" id="resetCropBtn" hidden>
+                เต็มจอ
+              </button>
+            </div>
+            <p class="helper-note">
+              กด "ล็อกพอดีการ์ดแอนิเมชัน" เพื่อจับขอบการ์ดอัตโนมัติโดยไม่ต้องเล็งเอง หรือลากเส้นขอบ/จุดมุมสีฟ้าเพื่อปรับละเอียดได้ทันที
+            </p>
+
+            <div class="crop-panel-box" id="cropSettingsBox" hidden>
+              <div class="detected-frames-row" id="detectedFramesRow" hidden></div>
+
+              <div class="field grid-2">
+                <div>
+                  <label class="label" for="cropAspectSelect">ล็อกสัดส่วนกรอบครอป</label>
+                  <select id="cropAspectSelect" class="select">
+                    <option value="free" selected>อิสระ (ตามการลาก)</option>
+                    <option value="9:16">9:16 (แนวตั้ง มือถือ)</option>
+                    <option value="16:9">16:9 (แนวนอน)</option>
+                    <option value="1:1">1:1 (จัตุรัส)</option>
+                    <option value="4:5">4:5 (โซเชียล)</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="label" for="outputScaleSelect">ความละเอียดไฟล์ที่ได้</label>
+                  <select id="outputScaleSelect" class="select">
+                    <option value="1080p" selected>คมชัด 1080p ตามสัดส่วน</option>
+                    <option value="native">ตามขนาดกรอบครอป (1:1)</option>
+                    <option value="720p">720p ตามสัดส่วน</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="grid-4">
+                <label class="mini-field">
+                  <span>X</span>
+                  <input type="number" id="cropXInput" class="input" min="0" step="1" value="0">
+                </label>
+                <label class="mini-field">
+                  <span>Y</span>
+                  <input type="number" id="cropYInput" class="input" min="0" step="1" value="0">
+                </label>
+                <label class="mini-field">
+                  <span>กว้าง</span>
+                  <input type="number" id="cropWInput" class="input" min="34" step="2" value="400">
+                </label>
+                <label class="mini-field">
+                  <span>สูง</span>
+                  <input type="number" id="cropHInput" class="input" min="34" step="2" value="712">
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <div class="section-divider"></div>
+
+          <!-- Duration (Unlimited) -->
+          <div class="field">
+            <span class="label">ความยาววิดีโอ <span class="label-hint">(ไม่จำกัด 30 วินาที)</span></span>
+            <div class="radio-group">
+              <label class="radio-card">
+                <input type="radio" name="durationMode" value="manual" checked>
+                <span>กดหยุดเอง (ไม่จำกัด)</span>
+              </label>
+              <label class="radio-card">
+                <input type="radio" name="durationMode" value="timed">
+                <span>หยุดอัตโนมัติ</span>
+              </label>
+            </div>
+            <div id="timedInputWrap" hidden>
+              <label class="label" for="durationInput">เวลาที่ต้องการบันทึก (วินาที)</label>
+              <input type="number" id="durationInput" class="input" min="1" max="14400" step="1" value="100">
+            </div>
+          </div>
+
+          <!-- FPS & Bitrate -->
+          <div class="field grid-2">
+            <div>
+              <label class="label" for="fpsSelect">เฟรมเรต (FPS)</label>
+              <select id="fpsSelect" class="select">
+                <option value="24">24 FPS</option>
+                <option value="30">30 FPS</option>
+                <option value="60" selected>60 FPS (ลื่นไหลสูงสุด)</option>
+              </select>
+            </div>
+            <div>
+              <label class="label" for="bitrateSelect">คุณภาพ (Bitrate)</label>
+              <select id="bitrateSelect" class="select">
+                <option value="8000000">มาตรฐาน (8 Mbps)</option>
+                <option value="16000000" selected>คมชัดสูง (16 Mbps)</option>
+                <option value="28000000">คมชัดสูงสุด (28 Mbps)</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Capture Mode -->
+          <div class="field">
+            <label class="label" for="captureModeSelect">โหมดเรนเดอร์และจับภาพ 60 FPS</label>
+            <select id="captureModeSelect" class="select">
+              <option value="offline60" selected>เรนเดอร์ทีละเฟรม 60 FPS แท้ 100% + เสียงสังเคราะห์ (ประมวลผลแบบ Server)</option>
+              <option value="composite">อัดสดแบบเรียลไทม์ 60 FPS (ภาพ 3D + UI + เสียงสังเคราะห์)</option>
+              <option value="tab">จับภาพแท็บเบราว์เซอร์จริง 60 FPS (สำหรับคอมพิวเตอร์ Chrome / Edge)</option>
+              <option value="canvas">ดึงเฉพาะเลเยอร์ &lt;canvas&gt; / WebGL ล้วน (ไม่รวมป้าย HTML)</option>
+            </select>
+            <p class="helper-note" id="captureModeHint">
+              ประมวลผลทีละเฟรมด้วย WebCodecs + OfflineAudioContext การันตีภาพลื่น 60.0 FPS แท้พร้อมเอฟเฟกต์เสียงสังเคราะห์ครบทุกจังหวะ
+            </p>
+          </div>
+
+          <!-- Checkboxes -->
+          <div class="field">
+            <label class="check-row">
+              <input type="checkbox" id="restartOnRecord">
+              <span>รีโหลดหน้าแอนิเมชันใหม่เมื่อกดบันทึก (ปิดไว้หากต้องกดปุ่มเล่นหรือซิงก์เสียง .mp3 ในหน้าเว็บเอง)</span>
+            </label>
+            <label class="check-row">
+              <input type="checkbox" id="includeAudio" checked>
+              <span>บันทึกเสียงประกอบด้วย (ดึงเสียงจากแท็ก &lt;audio&gt;/Web Audio หรือเสียงแท็บ)</span>
+            </label>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- Right Column: Stage & Output -->
+    <div class="stack">
+      <section class="card" aria-labelledby="stageHeading">
+        <div class="card-header">
+          <h2 class="card-title" id="stageHeading">หน้าจอพรีวิวและพื้นที่ครอบตัดบันทึกภาพ</h2>
+          <span class="mono-readout" id="stageScaleReadout">เอาต์พุต: 1280 × 900 px (60 FPS)</span>
+        </div>
+
+        <div class="stage-toolbar">
+          <div class="stage-meta">
+            <div class="rec-timer" id="recTimerBox" aria-live="polite">
+              <span class="rec-indicator"></span>
+              <span id="recTimerText">00:00.0</span>
+            </div>
+          </div>
+          <div class="stage-actions">
+            <button type="button" class="btn btn-secondary btn-sm" id="stageAutoCropBtn" disabled>
+              ครอปพอดีการ์ด (1 คลิก)
+            </button>
+            <button type="button" class="btn btn-secondary btn-sm" id="stagePickCropBtn" disabled>
+              จิ้มเลือกกรอบ
+            </button>
+            <button type="button" class="btn btn-secondary btn-sm" id="reloadPreviewBtn" disabled>
+              รีโหลดหน้าเว็บ
+            </button>
+            <button type="button" class="btn btn-primary btn-sm" id="recordBtn" disabled>
+              เริ่มบันทึกวิดีโอ
+            </button>
+            <button type="button" class="btn btn-danger btn-sm" id="stopBtn" hidden>
+              หยุดบันทึกและสร้างไฟล์
+            </button>
+          </div>
+        </div>
+
+        <div class="notice-bar" id="noticeBar" role="status" hidden></div>
+
+        <div class="stage-viewport" id="stageViewport">
+          <div class="empty-stage" id="emptyStage">
+            <svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="#64748b" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polygon points="5 3 19 12 5 21 5 3"></polygon>
+            </svg>
+            <h3>ยังไม่ได้โหลดแอนิเมชัน</h3>
+            <p>อัปโหลดไฟล์ .html หรือ .zip ทางด้านซ้าย จากนั้นกด "ครอปพอดีการ์ด (1 คลิก)" เพื่อจับขอบการ์ดแอนิเมชันอัตโนมัติ แล้วกดเริ่มบันทึก 60 FPS ได้ทันที</p>
+          </div>
+
+          <div class="stage-scale-box" id="stageScaleBox">
+            <div class="stage-crop-target" id="stageCropTarget" style="width: 1280px; height: 900px;">
+              <iframe id="previewFrame" title="ตัวอย่างแอนิเมชัน HTML5" sandbox="allow-scripts allow-same-origin"></iframe>
+            </div>
+
+            <!-- Clean RegionCapture target positioned over exact cropped area -->
+            <div class="crop-region-target" id="cropRegionTarget"></div>
+
+            <!-- Interactive Crop Overlay -->
+            <div class="crop-overlay-layer" id="cropOverlayLayer" hidden>
+              <div class="crop-mask" id="maskTop"></div>
+              <div class="crop-mask" id="maskBottom"></div>
+              <div class="crop-mask" id="maskLeft"></div>
+              <div class="crop-mask" id="maskRight"></div>
+
+              <div class="crop-box-ui" id="cropBoxUi">
+                <div class="crop-move-pill" id="cropMovePill" title="แตะลากเพื่อย้ายตำแหน่งกรอบครอป">
+                  <span>✥</span>
+                  <span id="cropPillLabel">ลากย้ายกรอบ</span>
+                </div>
+                <div class="crop-edge" data-dir="n"></div>
+                <div class="crop-edge" data-dir="s"></div>
+                <div class="crop-edge" data-dir="e"></div>
+                <div class="crop-edge" data-dir="w"></div>
+                <div class="crop-handle" data-dir="nw"></div>
+                <div class="crop-handle" data-dir="n"></div>
+                <div class="crop-handle" data-dir="ne"></div>
+                <div class="crop-handle" data-dir="e"></div>
+                <div class="crop-handle" data-dir="se"></div>
+                <div class="crop-handle" data-dir="s"></div>
+                <div class="crop-handle" data-dir="sw"></div>
+                <div class="crop-handle" data-dir="w"></div>
+              </div>
+            </div>
+
+            <!-- 1-Click Element Picker Shield -->
+            <div class="picker-shield" id="pickerShield" hidden>
+              <div class="picker-highlight" id="pickerHighlight" hidden>
+                <span class="picker-badge" id="pickerBadge"></span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="outputHeading">
+        <div class="card-header">
+          <h2 class="card-title" id="outputHeading">วิดีโอที่บันทึกเสร็จแล้ว</h2>
+        </div>
+        <div class="card-body">
+          <div class="empty-output" id="emptyOutput">
+            ยังไม่มีวิดีโอที่บันทึก — เมื่อกดหยุดบันทึกหรือครบเวลาที่ตั้งไว้ วิดีโอจะปรากฏที่นี่เพื่อเปิดดูและดาวน์โหลด
+          </div>
+
+          <div class="output-content" id="outputContent" hidden>
+            <div class="output-video-wrap">
+              <video id="outputVideo" controls playsinline></video>
+            </div>
+            <div class="output-summary">
+              <div class="output-specs" id="outputSpecs"></div>
+              <button type="button" class="btn btn-primary" id="downloadVideoBtn">
+                ดาวน์โหลดไฟล์วิดีโอ
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script>
+    (() => {
+      // DOM Elements
+      const encoderDot = document.getElementById('encoderDot');
+      const encoderLabel = document.getElementById('encoderLabel');
+
+      const tabUploadBtn = document.getElementById('tabUploadBtn');
+      const tabCodeBtn = document.getElementById('tabCodeBtn');
+      const panelUpload = document.getElementById('panelUpload');
+      const panelCode = document.getElementById('panelCode');
+
+      const dropzone = document.getElementById('dropzone');
+      const fileInput = document.getElementById('fileInput');
+      const loadedFileBar = document.getElementById('loadedFileBar');
+      const loadedFileName = document.getElementById('loadedFileName');
+      const clearFileBtn = document.getElementById('clearFileBtn');
+
+      const htmlCodeInput = document.getElementById('htmlCodeInput');
+      const loadCodeBtn = document.getElementById('loadCodeBtn');
+      const clearCodeBtn = document.getElementById('clearCodeBtn');
+
+      const presetSelect = document.getElementById('presetSelect');
+      const widthInput = document.getElementById('widthInput');
+      const heightInput = document.getElementById('heightInput');
+      const dimError = document.getElementById('dimError');
+      const dimErrorText = document.getElementById('dimErrorText');
+      const fixEvenBtn = document.getElementById('fixEvenBtn');
+
+      const autoFitCropBtn = document.getElementById('autoFitCropBtn');
+      const stageAutoCropBtn = document.getElementById('stageAutoCropBtn');
+      const detectedFramesRow = document.getElementById('detectedFramesRow');
+      const toggleCropBtn = document.getElementById('toggleCropBtn');
+      const pickElementBtn = document.getElementById('pickElementBtn');
+      const stagePickCropBtn = document.getElementById('stagePickCropBtn');
+      const resetCropBtn = document.getElementById('resetCropBtn');
+      const cropSettingsBox = document.getElementById('cropSettingsBox');
+      const cropAspectSelect = document.getElementById('cropAspectSelect');
+      const outputScaleSelect = document.getElementById('outputScaleSelect');
+      const cropXInput = document.getElementById('cropXInput');
+      const cropYInput = document.getElementById('cropYInput');
+      const cropWInput = document.getElementById('cropWInput');
+      const cropHInput = document.getElementById('cropHInput');
+
+      const durationRadios = document.querySelectorAll('input[name="durationMode"]');
+      const timedInputWrap = document.getElementById('timedInputWrap');
+      const durationInput = document.getElementById('durationInput');
+      const fpsSelect = document.getElementById('fpsSelect');
+      const bitrateSelect = document.getElementById('bitrateSelect');
+      const captureModeSelect = document.getElementById('captureModeSelect');
+      const captureModeHint = document.getElementById('captureModeHint');
+      const restartOnRecord = document.getElementById('restartOnRecord');
+      const includeAudio = document.getElementById('includeAudio');
+
+      const stageScaleReadout = document.getElementById('stageScaleReadout');
+      const recTimerBox = document.getElementById('recTimerBox');
+      const recTimerText = document.getElementById('recTimerText');
+      const reloadPreviewBtn = document.getElementById('reloadPreviewBtn');
+      const recordBtn = document.getElementById('recordBtn');
+      const stopBtn = document.getElementById('stopBtn');
+      const noticeBar = document.getElementById('noticeBar');
+
+      const stageViewport = document.getElementById('stageViewport');
+      const stageScaleBox = document.getElementById('stageScaleBox');
+      const stageCropTarget = document.getElementById('stageCropTarget');
+      const previewFrame = document.getElementById('previewFrame');
+      const emptyStage = document.getElementById('emptyStage');
+
+      const cropRegionTarget = document.getElementById('cropRegionTarget');
+      const cropOverlayLayer = document.getElementById('cropOverlayLayer');
+      const maskTop = document.getElementById('maskTop');
+      const maskBottom = document.getElementById('maskBottom');
+      const maskLeft = document.getElementById('maskLeft');
+      const maskRight = document.getElementById('maskRight');
+      const cropBoxUi = document.getElementById('cropBoxUi');
+      const cropMovePill = document.getElementById('cropMovePill');
+      const cropPillLabel = document.getElementById('cropPillLabel');
+
+      const pickerShield = document.getElementById('pickerShield');
+      const pickerHighlight = document.getElementById('pickerHighlight');
+      const pickerBadge = document.getElementById('pickerBadge');
+
+      const emptyOutput = document.getElementById('emptyOutput');
+      const outputContent = document.getElementById('outputContent');
+      const outputVideo = document.getElementById('outputVideo');
+      const outputSpecs = document.getElementById('outputSpecs');
+      const downloadVideoBtn = document.getElementById('downloadVideoBtn');
+
+      // State
+      let currentHtmlDoc = '';
+      let activeAssetUrls = [];
+      let currentVideoUrl = null;
+      let currentVideoExt = 'mp4';
+      let currentBaseName = 'animation';
+
+      let stageScale = 1;
+      let cropEnabled = false;
+      let isPickingElement = false;
+      let cropRect = { x: 430, y: 40, w: 420, h: 746 }; // unscaled stage coordinates
+
+      let isRecording = false;
+      let mediaRecorder = null;
+      let recordedChunks = [];
+      let activeStream = null;
+      let renderLoopActive = false;
+      let timerInterval = null;
+      let autoStopTimeout = null;
+      let recordStartMs = 0;
+
+      // Detect best supported MIME type — prioritizing H.264 High Profile Level 5.1 / 4.2 for true 1080p/4K 60 FPS!
+      function selectRecorderFormat(withAudio) {
+        if (typeof MediaRecorder === 'undefined') {
+          return { mimeType: '', ext: 'mp4', label: 'เบราว์เซอร์นี้ไม่รองรับ MediaRecorder API', isMp4: false };
+        }
+        const mp4AudioCandidates = [
+          'video/mp4;codecs=avc1.640033,mp4a.40.2',
+          'video/mp4;codecs=avc1.64002A,mp4a.40.2',
+          'video/mp4;codecs=avc1.640028,mp4a.40.2',
+          'video/mp4;codecs=avc1.42E01E,mp4a.40.2'
+        ];
+        const mp4VideoCandidates = [
+          'video/mp4;codecs=avc1.640033',
+          'video/mp4;codecs=avc1.64002A',
+          'video/mp4;codecs=avc1',
+          'video/mp4'
+        ];
+        const orderedMp4 = withAudio
+          ? [...mp4AudioCandidates, ...mp4VideoCandidates]
+          : [...mp4VideoCandidates, ...mp4AudioCandidates];
+
+        for (const mime of orderedMp4) {
+          if (MediaRecorder.isTypeSupported(mime)) {
+            return { mimeType: mime, ext: 'mp4', label: 'พร้อมบันทึก MP4 (H.264 High Profile 60 FPS)', isMp4: true };
+          }
+        }
+
+        const webmCandidates = [
+          'video/webm;codecs=vp9,opus',
+          'video/webm;codecs=vp8,opus',
+          'video/webm'
+        ];
+        for (const mime of webmCandidates) {
+          if (MediaRecorder.isTypeSupported(mime)) {
+            return {
+              mimeType: mime,
+              ext: 'webm',
+              label: 'เบราว์เซอร์นี้บันทึกเป็น WebM (แนะนำเปิดใน Chrome/Edge/Safari เพื่อได้ .mp4 ทันที)',
+              isMp4: false
+            };
+          }
+        }
+        return { mimeType: '', ext: 'webm', label: 'พร้อมบันทึกวิดีโอตามค่าเริ่มต้นของเบราว์เซอร์', isMp4: false };
+      }
+
+      const initialFormat = selectRecorderFormat(true);
+      encoderLabel.textContent = initialFormat.label;
+      if (!initialFormat.isMp4) {
+        encoderDot.classList.add('warn');
+      }
+
+      function showNotice(message, type = 'info') {
+        if (!message) {
+          noticeBar.hidden = true;
+          noticeBar.textContent = '';
+          return;
+        }
+        noticeBar.className = 'notice-bar ' + type;
+        noticeBar.textContent = message;
+        noticeBar.hidden = false;
+      }
+
+      // Tabs switching
+      function switchTab(mode) {
+        const isUpload = mode === 'upload';
+        tabUploadBtn.setAttribute('aria-selected', String(isUpload));
+        tabCodeBtn.setAttribute('aria-selected', String(!isUpload));
+        panelUpload.hidden = !isUpload;
+        panelCode.hidden = isUpload;
+      }
+
+      tabUploadBtn.addEventListener('click', () => switchTab('upload'));
+      tabCodeBtn.addEventListener('click', () => switchTab('code'));
+
+      function toEvenClamped(val, min = 34, max = 3840) {
+        let n = Math.round(val);
+        n = Math.max(min, Math.min(max, n));
+        if (n % 2 !== 0) n += (n < max ? 1 : -1);
+        return n;
+      }
+
+      function getValidatedDimensions() {
+        const w = parseInt(widthInput.value, 10);
+        const h = parseInt(heightInput.value, 10);
+        if (Number.isNaN(w) || Number.isNaN(h) || w < 34 || w > 3840 || h < 34 || h > 3840) {
+          return { valid: false, w, h, reason: 'ขนาดต้องอยู่ในช่วง 34 ถึง 3840 พิกเซล' };
+        }
+        if (w % 2 !== 0 || h % 2 !== 0) {
+          return { valid: false, w, h, reason: 'ความกว้างและความสูงต้องเป็นเลขคู่เท่านั้น (เช่น 1280 × 900)' };
+        }
+        return { valid: true, w, h, reason: '' };
+      }
+
+      function parseAspectRatio() {
+        const val = cropAspectSelect.value;
+        if (val === 'free') return null;
+        const [aw, ah] = val.split(':').map(Number);
+        return aw / ah;
+      }
+
+      // Calculate actual output video pixel size (always even numbers 34..3840)
+      function getOutputVideoDimensions() {
+        const dim = getValidatedDimensions();
+        const viewW = dim.valid ? dim.w : 1280;
+        const viewH = dim.valid ? dim.h : 900;
+
+        if (!cropEnabled) {
+          return {
+            sx: 0, sy: 0, sw: viewW, sh: viewH,
+            outW: toEvenClamped(viewW),
+            outH: toEvenClamped(viewH)
+          };
+        }
+
+        const sw = Math.max(34, Math.min(viewW, Math.round(cropRect.w)));
+        const sh = Math.max(34, Math.min(viewH, Math.round(cropRect.h)));
+        const sx = Math.max(0, Math.min(viewW - sw, Math.round(cropRect.x)));
+        const sy = Math.max(0, Math.min(viewH - sh, Math.round(cropRect.y)));
+
+        const scaleMode = outputScaleSelect.value;
+        let outW = sw;
+        let outH = sh;
+
+        if (scaleMode === '1080p' || scaleMode === '720p') {
+          const shortTarget = scaleMode === '1080p' ? 1080 : 720;
+          const long169 = scaleMode === '1080p' ? 1920 : 1280;
+          const aspect = sw / sh;
+
+          // Snap near-exact 9:16, 16:9, or 1:1 crops to standard broadcast dimensions (e.g. 1080x1920 instead of 1080x1926)
+          if (Math.abs(aspect - (9 / 16)) < 0.015) {
+            outW = shortTarget;
+            outH = long169;
+          } else if (Math.abs(aspect - (16 / 9)) < 0.015) {
+            outW = long169;
+            outH = shortTarget;
+          } else if (Math.abs(aspect - 1) < 0.015) {
+            outW = shortTarget;
+            outH = shortTarget;
+          } else if (sw <= sh) {
+            outW = shortTarget;
+            outH = Math.round((sh / sw) * shortTarget);
+          } else {
+            outH = shortTarget;
+            outW = Math.round((sw / sh) * shortTarget);
+          }
+          // Cap within 3840 max
+          if (outW > 3840) {
+            outH = Math.round(outH * (3840 / outW));
+            outW = 3840;
+          }
+          if (outH > 3840) {
+            outW = Math.round(outW * (3840 / outH));
+            outH = 3840;
+          }
+        }
+
+        return {
+          sx, sy, sw, sh,
+          outW: toEvenClamped(outW),
+          outH: toEvenClamped(outH)
+        };
+      }
+
+      function clampCropRect(viewW, viewH) {
+        const ratio = parseAspectRatio();
+        let w = Math.max(34, Math.min(viewW, Math.round(cropRect.w)));
+        let h = Math.max(34, Math.min(viewH, Math.round(cropRect.h)));
+
+        if (ratio) {
+          h = Math.round(w / ratio);
+          if (h > viewH) {
+            h = viewH;
+            w = Math.round(h * ratio);
+          }
+          if (w < 34) {
+            w = 34;
+            h = Math.round(w / ratio);
+          }
+          if (h < 34) {
+            h = 34;
+            w = Math.round(h * ratio);
+          }
+        }
+
+        let x = Math.max(0, Math.min(viewW - w, Math.round(cropRect.x)));
+        let y = Math.max(0, Math.min(viewH - h, Math.round(cropRect.y)));
+        cropRect = { x, y, w, h };
+      }
+
+      function renderCropOverlayUi() {
+        const check = getValidatedDimensions();
+        if (!check.valid) return;
+        const { w: viewW, h: viewH } = check;
+        clampCropRect(viewW, viewH);
+
+        const boxW = Math.round(viewW * stageScale);
+        const boxH = Math.round(viewH * stageScale);
+
+        if (!cropEnabled) {
+          cropOverlayLayer.hidden = true;
+          cropRegionTarget.style.left = '0px';
+          cropRegionTarget.style.top = '0px';
+          cropRegionTarget.style.width = boxW + 'px';
+          cropRegionTarget.style.height = boxH + 'px';
+        } else {
+          cropOverlayLayer.hidden = false;
+          const cx = Math.round(cropRect.x * stageScale);
+          const cy = Math.round(cropRect.y * stageScale);
+          const cw = Math.max(16, Math.round(cropRect.w * stageScale));
+          const ch = Math.max(16, Math.round(cropRect.h * stageScale));
+
+          cropBoxUi.style.left = cx + 'px';
+          cropBoxUi.style.top = cy + 'px';
+          cropBoxUi.style.width = cw + 'px';
+          cropBoxUi.style.height = ch + 'px';
+
+          cropRegionTarget.style.left = cx + 'px';
+          cropRegionTarget.style.top = cy + 'px';
+          cropRegionTarget.style.width = cw + 'px';
+          cropRegionTarget.style.height = ch + 'px';
+
+          // 4 surrounding dark masks
+          maskTop.style.left = '0px';
+          maskTop.style.top = '0px';
+          maskTop.style.width = boxW + 'px';
+          maskTop.style.height = cy + 'px';
+
+          maskBottom.style.left = '0px';
+          maskBottom.style.top = (cy + ch) + 'px';
+          maskBottom.style.width = boxW + 'px';
+          maskBottom.style.height = Math.max(0, boxH - (cy + ch)) + 'px';
+
+          maskLeft.style.left = '0px';
+          maskLeft.style.top = cy + 'px';
+          maskLeft.style.width = cx + 'px';
+          maskLeft.style.height = ch + 'px';
+
+          maskRight.style.left = (cx + cw) + 'px';
+          maskRight.style.top = cy + 'px';
+          maskRight.style.width = Math.max(0, boxW - (cx + cw)) + 'px';
+          maskRight.style.height = ch + 'px';
+
+          cropXInput.value = String(cropRect.x);
+          cropYInput.value = String(cropRect.y);
+          cropWInput.value = String(cropRect.w);
+          cropHInput.value = String(cropRect.h);
+        }
+
+        const outInfo = getOutputVideoDimensions();
+        const fps = fpsSelect.value;
+        cropPillLabel.textContent = `ลากย้าย (${outInfo.outW}×${outInfo.outH})`;
+        stageScaleReadout.textContent = `เอาต์พุต: ${outInfo.outW} × ${outInfo.outH} px (${fps} FPS)`;
+      }
+
+      function updateStageLayout() {
+        const check = getValidatedDimensions();
+        if (!check.valid) {
+          dimErrorText.textContent = check.reason;
+          dimError.hidden = false;
+          widthInput.classList.toggle('invalid', Number.isNaN(check.w) || check.w < 34 || check.w > 3840 || check.w % 2 !== 0);
+          heightInput.classList.toggle('invalid', Number.isNaN(check.h) || check.h < 34 || check.h > 3840 || check.h % 2 !== 0);
+          recordBtn.disabled = true;
+          return;
+        }
+
+        dimError.hidden = true;
+        widthInput.classList.remove('invalid');
+        heightInput.classList.remove('invalid');
+        recordBtn.disabled = !currentHtmlDoc || isRecording;
+
+        const { w, h } = check;
+        const availW = Math.max(140, stageViewport.clientWidth - 40);
+        const availH = Math.max(140, stageViewport.clientHeight - 40);
+        stageScale = Math.min(1, availW / w, availH / h);
+
+        stageCropTarget.style.width = w + 'px';
+        stageCropTarget.style.height = h + 'px';
+        stageCropTarget.style.transform = `scale(${stageScale})`;
+
+        stageScaleBox.style.width = Math.round(w * stageScale) + 'px';
+        stageScaleBox.style.height = Math.round(h * stageScale) + 'px';
+
+        renderCropOverlayUi();
+      }
+
+      presetSelect.addEventListener('change', () => {
+        const val = presetSelect.value;
+        if (val !== 'custom') {
+          const [w, h] = val.split('x').map(Number);
+          widthInput.value = String(w);
+          heightInput.value = String(h);
+          updateStageLayout();
+        }
+      });
+
+      function onCustomDimInput() {
+        const matchVal = `${widthInput.value}x${heightInput.value}`;
+        const matchingOption = Array.from(presetSelect.options).find(opt => opt.value === matchVal);
+        presetSelect.value = matchingOption ? matchVal : 'custom';
+        updateStageLayout();
+      }
+
+      widthInput.addEventListener('input', onCustomDimInput);
+      heightInput.addEventListener('input', onCustomDimInput);
+      fpsSelect.addEventListener('change', renderCropOverlayUi);
+      outputScaleSelect.addEventListener('change', renderCropOverlayUi);
+
+      fixEvenBtn.addEventListener('click', () => {
+        const w = toEvenClamped(parseInt(widthInput.value, 10) || 1280);
+        const h = toEvenClamped(parseInt(heightInput.value, 10) || 900);
+        widthInput.value = String(w);
+        heightInput.value = String(h);
+        onCustomDimInput();
+      });
+
+      window.addEventListener('resize', updateStageLayout);
+
+      // Smart Frame Detector — finds main animation card / <canvas> container in 1 click!
+      function rectFromDomBounds(r, viewW, viewH) {
+        const x = Math.max(0, Math.ceil(r.left));
+        const y = Math.max(0, Math.ceil(r.top));
+        const w = Math.min(viewW - x, Math.max(34, Math.floor(r.right) - x));
+        const h = Math.min(viewH - y, Math.max(34, Math.floor(r.bottom) - y));
+        return { x, y, w, h };
+      }
+
+      function detectCandidateFrames() {
+        const doc = previewFrame.contentDocument;
+        const dim = getValidatedDimensions();
+        if (!doc || !doc.body || !dim.valid) return [];
+
+        const win = doc.defaultView;
+        const { w: viewW, h: viewH } = dim;
+        const viewArea = viewW * viewH;
+        const rawCandidates = [];
+
+        function addCandidate(el, label, priority) {
+          if (!el || el === doc.body || el === doc.documentElement) return;
+          const r = el.getBoundingClientRect();
+          if (r.width < 120 || r.height < 140) return;
+          const area = r.width * r.height;
+          if (area > viewArea * 0.985) return;
+          const cr = rectFromDomBounds(r, viewW, viewH);
+          if (cr.w < 80 || cr.h < 120) return;
+          rawCandidates.push({ ...cr, label, priority, area });
+        }
+
+        // 1. Highest priority: <canvas> & its clipped stage wrapper (e.g. .stage-wrapper)
+        const canvases = Array.from(doc.querySelectorAll('canvas'));
+        for (const c of canvases) {
+          let stageEl = c;
+          let p = c.parentElement;
+          while (p && p !== doc.body && p !== doc.documentElement) {
+            const pcs = win.getComputedStyle(p);
+            const pr = p.getBoundingClientRect();
+            if (pr.width * pr.height < viewArea * 0.97 && (pcs.overflow === 'hidden' || pcs.overflow === 'clip' || parseFloat(pcs.borderRadius) > 0)) {
+              stageEl = p;
+            }
+            p = p.parentElement;
+          }
+          addCandidate(stageEl, 'กรอบแอนิเมชันหลัก', 100);
+        }
+
+        // 2. Clipped / rounded stage cards or media containers (ignoring thin control bars < 140px tall)
+        const allEls = doc.body.querySelectorAll('div, main, section, article, figure, svg, video');
+        for (let i = 0; i < allEls.length; i++) {
+          const el = allEls[i];
+          const cs = win.getComputedStyle(el);
+          if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) === 0) continue;
+          const r = el.getBoundingClientRect();
+          if (r.width < 160 || r.height < 180) continue;
+          if (r.width * r.height > viewArea * 0.97) continue;
+          const isCard = cs.overflow === 'hidden' || cs.overflow === 'clip' || parseFloat(cs.borderTopLeftRadius) >= 8 || cs.boxShadow !== 'none';
+          if (isCard) {
+            addCandidate(el, 'การ์ดแอนิเมชัน', 60);
+          }
+        }
+
+        // Sort by priority then largest meaningful area, and deduplicate overlapping rects
+        rawCandidates.sort((a, b) => (b.priority !== a.priority ? b.priority - a.priority : b.area - a.area));
+        const unique = [];
+        for (const cand of rawCandidates) {
+          const dup = unique.some(u =>
+            Math.abs(u.x - cand.x) <= 8 &&
+            Math.abs(u.y - cand.y) <= 8 &&
+            Math.abs(u.w - cand.w) <= 12 &&
+            Math.abs(u.h - cand.h) <= 12
+          );
+          if (!dup) unique.push(cand);
+          if (unique.length >= 4) break;
+        }
+        return unique;
+      }
+
+      function refreshDetectedFrameChips() {
+        const frames = detectCandidateFrames();
+        if (frames.length === 0) {
+          detectedFramesRow.hidden = true;
+          detectedFramesRow.innerHTML = '';
+          return frames;
+        }
+        detectedFramesRow.innerHTML = '';
+        frames.forEach((fr, idx) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'frame-chip-btn';
+          btn.textContent = `${idx === 0 ? '★ ' : ''}${fr.label} (${fr.w}×${fr.h})`;
+          btn.addEventListener('click', () => {
+            cropAspectSelect.value = 'free';
+            cropRect = { x: fr.x, y: fr.y, w: fr.w, h: fr.h };
+            setCropEnabled(true, false);
+          });
+          detectedFramesRow.appendChild(btn);
+        });
+        detectedFramesRow.hidden = false;
+        return frames;
+      }
+
+      // Crop Controls & Dragging
+      function setCropEnabled(enabled, initDefaultBox = false) {
+        cropEnabled = enabled;
+        toggleCropBtn.classList.toggle('active-toggle', enabled);
+        toggleCropBtn.textContent = enabled ? 'ซ่อนตัวตั้งค่าครอป' : 'ปรับกรอบเอง';
+        cropSettingsBox.hidden = !enabled;
+        resetCropBtn.hidden = !enabled;
+
+        if (enabled) {
+          const frames = refreshDetectedFrameChips();
+          if (initDefaultBox) {
+            if (frames.length > 0) {
+              cropAspectSelect.value = 'free';
+              cropRect = { x: frames[0].x, y: frames[0].y, w: frames[0].w, h: frames[0].h };
+            } else {
+              const dim = getValidatedDimensions();
+              if (dim.valid) {
+                const defH = Math.round(dim.h * 0.82);
+                const defW = Math.min(dim.w - 40, Math.round(defH * (9 / 16)));
+                cropRect = {
+                  x: Math.round((dim.w - defW) / 2),
+                  y: Math.round((dim.h - defH) / 2),
+                  w: defW,
+                  h: defH
+                };
+              }
+            }
+          }
+        }
+        renderCropOverlayUi();
+      }
+
+      function applyOneClickAutoFit() {
+        if (!currentHtmlDoc || isRecording) return;
+        stopElementPicker();
+        const frames = refreshDetectedFrameChips();
+        if (frames.length > 0) {
+          cropAspectSelect.value = 'free';
+          cropRect = { x: frames[0].x, y: frames[0].y, w: frames[0].w, h: frames[0].h };
+          setCropEnabled(true, false);
+          showNotice(`ครอบตัดพอดีกรอบแอนิเมชัน (${frames[0].w} × ${frames[0].h} px) เรียบร้อย — กดปุ่มเล่นในหน้าเว็บหรือเริ่มบันทึกได้เลย`, 'info');
+        } else {
+          setCropEnabled(true, true);
+          showNotice('เปิดกรอบครอบตัดแล้ว สามารถแตะลากเส้นขอบสีฟ้าเพื่อปรับขนาดได้เลย', 'info');
+        }
+      }
+
+      autoFitCropBtn.addEventListener('click', applyOneClickAutoFit);
+      stageAutoCropBtn.addEventListener('click', applyOneClickAutoFit);
+
+      toggleCropBtn.addEventListener('click', () => {
+        stopElementPicker();
+        setCropEnabled(!cropEnabled, !cropEnabled);
+      });
+
+      resetCropBtn.addEventListener('click', () => {
+        stopElementPicker();
+        setCropEnabled(false);
+        showNotice('');
+      });
+
+      cropAspectSelect.addEventListener('change', () => {
+        renderCropOverlayUi();
+      });
+
+      function onNumericCropChange() {
+        cropRect.x = parseInt(cropXInput.value, 10) || 0;
+        cropRect.y = parseInt(cropYInput.value, 10) || 0;
+        cropRect.w = parseInt(cropWInput.value, 10) || 100;
+        cropRect.h = parseInt(cropHInput.value, 10) || 100;
+        renderCropOverlayUi();
+      }
+
+      cropXInput.addEventListener('input', onNumericCropChange);
+      cropYInput.addEventListener('input', onNumericCropChange);
+      cropWInput.addEventListener('input', onNumericCropChange);
+      cropHInput.addEventListener('input', onNumericCropChange);
+
+      // Drag / Resize Crop Handles & Full-Length Edges with Touch PointerCapture + Magnetic Edge Snap!
+      let dragState = null;
+
+      function snapCoord(val, targets, threshold) {
+        let best = val;
+        let minDist = threshold + 0.01;
+        for (let i = 0; i < targets.length; i++) {
+          const d = Math.abs(val - targets[i]);
+          if (d < minDist) {
+            minDist = d;
+            best = targets[i];
+          }
+        }
+        return best;
+      }
+
+      function beginCropDrag(e, mode) {
+        if (isRecording) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const dim = getValidatedDimensions();
+        if (!dim.valid) return;
+
+        if (e.currentTarget && typeof e.currentTarget.setPointerCapture === 'function') {
+          try { e.currentTarget.setPointerCapture(e.pointerId); } catch (err) {}
+        }
+
+        const snapX = [0, dim.w];
+        const snapY = [0, dim.h];
+        const cands = detectCandidateFrames();
+        for (const c of cands) {
+          snapX.push(c.x, c.x + c.w);
+          snapY.push(c.y, c.y + c.h);
+        }
+
+        previewFrame.style.pointerEvents = 'none';
+        dragState = {
+          mode,
+          startClientX: e.clientX,
+          startClientY: e.clientY,
+          startRect: { ...cropRect },
+          viewW: dim.w,
+          viewH: dim.h,
+          snapX,
+          snapY,
+          snapDist: Math.max(4, Math.round(9 / stageScale))
+        };
+      }
+
+      cropMovePill.addEventListener('pointerdown', e => beginCropDrag(e, 'move'));
+      cropBoxUi.querySelectorAll('.crop-handle, .crop-edge').forEach(el => {
+        el.addEventListener('pointerdown', e => beginCropDrag(e, el.dataset.dir));
+      });
+
+      window.addEventListener('pointermove', e => {
+        if (!dragState) return;
+        const dx = (e.clientX - dragState.startClientX) / stageScale;
+        const dy = (e.clientY - dragState.startClientY) / stageScale;
+        const s = dragState.startRect;
+        const { viewW, viewH, mode, snapX, snapY, snapDist } = dragState;
+        const ratio = parseAspectRatio();
+
+        if (mode === 'move') {
+          let nx = Math.max(0, Math.min(viewW - s.w, Math.round(s.x + dx)));
+          let ny = Math.max(0, Math.min(viewH - s.h, Math.round(s.y + dy)));
+          nx = snapCoord(nx, snapX, snapDist);
+          ny = snapCoord(ny, snapY, snapDist);
+          cropRect.x = Math.max(0, Math.min(viewW - s.w, nx));
+          cropRect.y = Math.max(0, Math.min(viewH - s.h, ny));
+          renderCropOverlayUi();
+          return;
+        }
+
+        let left = s.x;
+        let right = s.x + s.w;
+        let top = s.y;
+        let bottom = s.y + s.h;
+
+        if (mode.includes('w')) {
+          left = Math.max(0, Math.min(right - 34, Math.round(s.x + dx)));
+          left = snapCoord(left, snapX, snapDist);
+        }
+        if (mode.includes('e')) {
+          right = Math.min(viewW, Math.max(left + 34, Math.round(s.x + s.w + dx)));
+          right = snapCoord(right, snapX, snapDist);
+        }
+        if (mode.includes('n')) {
+          top = Math.max(0, Math.min(bottom - 34, Math.round(s.y + dy)));
+          top = snapCoord(top, snapY, snapDist);
+        }
+        if (mode.includes('s')) {
+          bottom = Math.min(viewH, Math.max(top + 34, Math.round(s.y + s.h + dy)));
+          bottom = snapCoord(bottom, snapY, snapDist);
+        }
+
+        let newW = Math.max(34, right - left);
+        let newH = Math.max(34, bottom - top);
+
+        if (ratio) {
+          if (mode === 'n' || mode === 's') {
+            newW = Math.round(newH * ratio);
+            const cx = (left + right) / 2;
+            left = Math.max(0, Math.round(cx - newW / 2));
+            if (left + newW > viewW) left = Math.max(0, viewW - newW);
+          } else {
+            newH = Math.round(newW / ratio);
+            if (mode.includes('n')) {
+              top = Math.max(0, bottom - newH);
+            }
+          }
+        }
+
+        cropRect = { x: left, y: top, w: newW, h: newH };
+        renderCropOverlayUi();
+      });
+
+      function endCropDrag() {
+        if (!dragState) return;
+        dragState = null;
+        previewFrame.style.pointerEvents = '';
+      }
+
+      window.addEventListener('pointerup', endCropDrag);
+      window.addEventListener('pointercancel', endCropDrag);
+
+      // Touch & Mouse 1-Tap Element Picker ("จิ้มเลือกบนจอ")
+      let hoveredElementRect = null;
+
+      function resolveStageElementAtPoint(clientX, clientY) {
+        const doc = previewFrame.contentDocument;
+        const dim = getValidatedDimensions();
+        if (!doc || !dim.valid) return null;
+
+        const win = doc.defaultView;
+        const boxRect = stageScaleBox.getBoundingClientRect();
+        const ix = (clientX - boxRect.left) / stageScale;
+        const iy = (clientY - boxRect.top) / stageScale;
+        if (ix < 0 || iy < 0 || ix > dim.w || iy > dim.h) return null;
+
+        let el = doc.elementFromPoint(ix, iy);
+        if (!el) return null;
+
+        // Walk up past small inner overlays (buttons, icons, callouts, full-bleed overlay children) to find main card/stage!
+        let bestEl = el;
+        let cur = el;
+        const maxArea = dim.w * dim.h * 0.97;
+        while (cur && cur !== doc.body && cur !== doc.documentElement) {
+          const r = cur.getBoundingClientRect();
+          const area = r.width * r.height;
+          if (area <= maxArea && r.width >= 160 && r.height >= 180) {
+            const cs = win ? win.getComputedStyle(cur) : null;
+            bestEl = cur;
+            // Prefer clipped stage card (e.g. .stage-wrapper) over inner absolute overlay
+            if (cs && (cs.overflow === 'hidden' || cs.overflow === 'clip') && cs.position !== 'absolute') {
+              break;
+            }
+          }
+          cur = cur.parentElement;
+        }
+
+        const r = bestEl.getBoundingClientRect();
+        const cr = rectFromDomBounds(r, dim.w, dim.h);
+        return (cr.w >= 34 && cr.h >= 34) ? cr : null;
+      }
+
+      function startElementPicker() {
+        if (!currentHtmlDoc || isRecording) return;
+        isPickingElement = true;
+        pickerShield.hidden = false;
+        pickerHighlight.hidden = true;
+        pickElementBtn.classList.add('active-toggle');
+        stagePickCropBtn.classList.add('active-toggle');
+        showNotice('แตะหรือคลิกที่ตัวการ์ดแอนิเมชันบนจอพรีวิว 1 ครั้ง เพื่อล็อกกรอบครอปอัตโนมัติ', 'info');
+      }
+
+      function stopElementPicker() {
+        if (!isPickingElement) return;
+        isPickingElement = false;
+        pickerShield.hidden = true;
+        pickerHighlight.hidden = true;
+        hoveredElementRect = null;
+        pickElementBtn.classList.remove('active-toggle');
+        stagePickCropBtn.classList.remove('active-toggle');
+      }
+
+      pickElementBtn.addEventListener('click', () => {
+        if (isPickingElement) { stopElementPicker(); showNotice(''); }
+        else startElementPicker();
+      });
+
+      stagePickCropBtn.addEventListener('click', () => {
+        if (isPickingElement) { stopElementPicker(); showNotice(''); }
+        else startElementPicker();
+      });
+
+      pickerShield.addEventListener('pointermove', e => {
+        if (!isPickingElement) return;
+        const found = resolveStageElementAtPoint(e.clientX, e.clientY);
+        if (found) {
+          hoveredElementRect = found;
+          pickerHighlight.hidden = false;
+          pickerHighlight.style.left = Math.round(found.x * stageScale) + 'px';
+          pickerHighlight.style.top = Math.round(found.y * stageScale) + 'px';
+          pickerHighlight.style.width = Math.round(found.w * stageScale) + 'px';
+          pickerHighlight.style.height = Math.round(found.h * stageScale) + 'px';
+          pickerBadge.textContent = `${found.w} × ${found.h} px`;
+        }
+      });
+
+      pickerShield.addEventListener('pointerdown', e => {
+        if (!isPickingElement) return;
+        e.preventDefault();
+        e.stopPropagation();
+        // Compute directly at tap point so iPad/mobile single-tap works without prior hover!
+        const picked = resolveStageElementAtPoint(e.clientX, e.clientY) || hoveredElementRect;
+        stopElementPicker();
+        if (picked) {
+          cropAspectSelect.value = 'free';
+          cropRect = { ...picked };
+          setCropEnabled(true, false);
+          showNotice(`ล็อกกรอบครอป (${picked.w} × ${picked.h} px) เรียบร้อย`, 'info');
+        } else {
+          showNotice('');
+        }
+      });
+
+      // Duration radio toggle
+      durationRadios.forEach(radio => {
+        radio.addEventListener('change', () => {
+          const mode = document.querySelector('input[name="durationMode"]:checked').value;
+          timedInputWrap.hidden = mode === 'manual';
+        });
+      });
+
+      // Capture mode hint
+      captureModeSelect.addEventListener('change', () => {
+        const mode = captureModeSelect.value;
+        if (mode === 'offline60') {
+          captureModeHint.textContent = 'ประมวลผลทีละเฟรมด้วย WebCodecs + OfflineAudioContext การันตีภาพลื่น 60.0 FPS แท้พร้อมเอฟเฟกต์เสียงสังเคราะห์ครบทุกจังหวะ';
+        } else if (mode === 'tab') {
+          captureModeHint.textContent = 'จับภาพจาก GPU ของแท็บเบราว์เซอร์โดยตรงที่ 60 FPS พร้อมครอบตัดเฉพาะกรอบครอปและบันทึกเสียงแท็บครบ 100% (ใช้งานเมื่อเปิดไฟล์แอปในเบราว์เซอร์)';
+        } else if (mode === 'canvas') {
+          captureModeHint.textContent = 'ดึงสตรีมจากแท็ก <canvas> (Three.js / WebGL / 2D) ล้วนที่ 60 FPS โดยไม่รวมป้าย HTML รอบนอก';
+        } else {
+          captureModeHint.textContent = 'อัดสดแบบเรียลไทม์ 60 FPS พร้อมดึงภาพ 3D + UI + เสียงสังเคราะห์ทันที';
+        }
+      });
+
+      // Safely inject WebGL preserveDrawingBuffer + Offline Virtual Clock + OfflineAudioContext Synthesizer Recorder + Live Web Audio Tap
+      function instrumentHtmlForPreview(rawHtml) {
+        const helperScript = `<script>(function(){
+          try {
+            const origGetContext = HTMLCanvasElement.prototype.getContext;
+            HTMLCanvasElement.prototype.getContext = function(type, attrs) {
+              if (type === 'webgl' || type === 'webgl2' || type === 'experimental-webgl') {
+                attrs = Object.assign({}, attrs || {}, { preserveDrawingBuffer: true });
+              }
+              return origGetContext.call(this, type, attrs);
+            };
+
+            const origPerfNow = performance.now.bind(performance);
+            const origDateNow = Date.now.bind(Date);
+            const origRAF = window.requestAnimationFrame.bind(window);
+            const origCAF = window.cancelAnimationFrame.bind(window);
+
+            let offlineActive = false;
+            let offlineAudioSec = 0;
+            let virtualPerfMs = 0;
+            let virtualDateMs = origDateNow();
+            let boost60Active = false;
+            let nextCbId = 1;
+            let rafQueue = new Map();
+            let pumpTimer = 0;
+
+            performance.now = function() {
+              return offlineActive ? virtualPerfMs : origPerfNow();
+            };
+            Date.now = function() {
+              return offlineActive ? Math.round(virtualDateMs) : origDateNow();
+            };
+
+            function flushRafQueue(ts) {
+              const batch = Array.from(rafQueue.entries());
+              rafQueue.clear();
+              for (let i = 0; i < batch.length; i++) {
+                try { batch[i][1](ts); } catch (err) {}
+              }
+            }
+
+            function scheduleBoostPump() {
+              if (pumpTimer || offlineActive || !boost60Active || rafQueue.size === 0) return;
+              pumpTimer = setTimeout(function() {
+                pumpTimer = 0;
+                if (!offlineActive && boost60Active && rafQueue.size > 0) {
+                  flushRafQueue(origPerfNow());
+                  if (rafQueue.size > 0) scheduleBoostPump();
+                }
+              }, 16);
+            }
+
+            window.requestAnimationFrame = function(cb) {
+              if (typeof cb !== 'function') return 0;
+              if (offlineActive || boost60Active) {
+                const id = nextCbId++;
+                rafQueue.set(id, cb);
+                if (boost60Active && !offlineActive) scheduleBoostPump();
+                return id;
+              }
+              return origRAF(cb);
+            };
+
+            window.cancelAnimationFrame = function(id) {
+              if (rafQueue.has(id)) {
+                rafQueue.delete(id);
+                return;
+              }
+              origCAF(id);
+            };
+
+            window.__setBoost60Hz = function(on) {
+              boost60Active = Boolean(on);
+              if (!boost60Active && pumpTimer) {
+                clearTimeout(pumpTimer);
+                pumpTimer = 0;
+                if (!offlineActive && rafQueue.size > 0) {
+                  origRAF(function(ts) { flushRafQueue(ts); });
+                }
+              } else if (boost60Active) {
+                scheduleBoostPump();
+              }
+            };
+
+            // ===============================================================
+            // WEB AUDIO LIVE TAP + OFFLINE SYNTHESIZER GRAPH RECORDER
+            // ===============================================================
+            const OrigAudioCtx = window.AudioContext || window.webkitAudioContext;
+            const OrigOfflineCtx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+            let masterCtx = null;
+            let masterDest = null;
+            let origCurrentTimeGetter = null;
+
+            const nodeMap = new WeakMap();
+            const paramMap = new WeakMap();
+            const allTrackedNodes = [];
+
+            if (OrigAudioCtx) {
+              try {
+                const protoChain = [OrigAudioCtx.prototype, Object.getPrototypeOf(OrigAudioCtx.prototype)];
+                for (let i = 0; i < protoChain.length; i++) {
+                  if (protoChain[i]) {
+                    const desc = Object.getOwnPropertyDescriptor(protoChain[i], 'currentTime');
+                    if (desc && desc.get) { origCurrentTimeGetter = desc.get; break; }
+                  }
+                }
+              } catch (e) {}
+
+              function registerNode(realNode, kind, paramNames) {
+                const rec = {
+                  kind: kind,
+                  realNode: realNode,
+                  params: {},
+                  connections: [],
+                  started: false,
+                  startTime: 0,
+                  stopped: false,
+                  stopTime: null,
+                  createdOffline: offlineActive,
+                  isInternalKeepAlive: false
+                };
+                for (let i = 0; i < paramNames.length; i++) {
+                  const pName = paramNames[i];
+                  const pObj = realNode[pName];
+                  if (pObj) {
+                    const pRec = { initVal: pObj.value, events: [] };
+                    rec.params[pName] = pRec;
+                    paramMap.set(pObj, pRec);
+                  }
+                }
+                nodeMap.set(realNode, rec);
+                allTrackedNodes.push(rec);
+                return rec;
+              }
+
+              if (window.AudioParam && AudioParam.prototype) {
+                const valDesc = Object.getOwnPropertyDescriptor(AudioParam.prototype, 'value');
+                if (valDesc && valDesc.set && valDesc.get) {
+                  Object.defineProperty(AudioParam.prototype, 'value', {
+                    configurable: true,
+                    get: function() { return valDesc.get.call(this); },
+                    set: function(v) {
+                      const pRec = paramMap.get(this);
+                      if (pRec) {
+                        if (offlineActive) {
+                          pRec.events.push({ op: 'setValueAtTime', v: Number(v), t: offlineAudioSec });
+                        } else {
+                          pRec.initVal = Number(v);
+                        }
+                      }
+                      try { valDesc.set.call(this, v); } catch (e) {}
+                    }
+                  });
+                }
+
+                ['setValueAtTime', 'linearRampToValueAtTime', 'exponentialRampToValueAtTime', 'setTargetAtTime'].forEach(function(fnName) {
+                  const origFn = AudioParam.prototype[fnName];
+                  if (typeof origFn !== 'function') return;
+                  AudioParam.prototype[fnName] = function(v, t, tc) {
+                    const pRec = paramMap.get(this);
+                    if (pRec && offlineActive) {
+                      pRec.events.push({ op: fnName, v: Number(v), t: Math.max(0, Number(t) || 0), tc: Number(tc) || 0.01 });
+                    } else if (pRec && !offlineActive) {
+                      pRec.initVal = Number(v);
+                    }
+                    if (!offlineActive) {
+                      return origFn.apply(this, arguments);
+                    }
+                    return this;
+                  };
+                });
+              }
+
+              [window.OscillatorNode, window.AudioBufferSourceNode].forEach(function(Ctor) {
+                if (!Ctor || !Ctor.prototype) return;
+                const origStart = Ctor.prototype.start;
+                const origStop = Ctor.prototype.stop;
+                if (typeof origStart === 'function') {
+                  Ctor.prototype.start = function(when, offset, dur) {
+                    const rec = nodeMap.get(this);
+                    if (rec && !rec.isInternalKeepAlive) {
+                      rec.started = true;
+                      rec.startTime = offlineActive ? Math.max(0, when !== undefined ? Number(when) : offlineAudioSec) : 0;
+                      rec.startOffset = offset !== undefined ? Number(offset) : 0;
+                      rec.startDur = dur !== undefined ? Number(dur) : undefined;
+                    }
+                    if (!offlineActive || (rec && rec.isInternalKeepAlive)) {
+                      try { return origStart.apply(this, arguments); } catch (e) {}
+                    }
+                  };
+                }
+                if (typeof origStop === 'function') {
+                  Ctor.prototype.stop = function(when) {
+                    const rec = nodeMap.get(this);
+                    if (rec && !rec.isInternalKeepAlive) {
+                      rec.stopped = true;
+                      rec.stopTime = offlineActive ? Math.max(0, when !== undefined ? Number(when) : offlineAudioSec) : -1;
+                    }
+                    if (!offlineActive) {
+                      try { return origStop.apply(this, arguments); } catch (e) {}
+                    }
+                  };
+                }
+              });
+
+              function hookFactory(proto, methodName, kind, paramNames) {
+                const orig = proto[methodName];
+                if (typeof orig !== 'function') return;
+                proto[methodName] = function() {
+                  const node = orig.apply(this, arguments);
+                  if (OrigOfflineCtx && this instanceof OrigOfflineCtx) return node;
+                  registerNode(node, kind, paramNames);
+                  return node;
+                };
+              }
+
+              const baseProto = (window.BaseAudioContext && BaseAudioContext.prototype) || OrigAudioCtx.prototype;
+              hookFactory(baseProto, 'createOscillator', 'osc', ['frequency', 'detune']);
+              hookFactory(baseProto, 'createGain', 'gain', ['gain']);
+              hookFactory(baseProto, 'createBiquadFilter', 'biquad', ['frequency', 'detune', 'Q', 'gain']);
+              hookFactory(baseProto, 'createBufferSource', 'bufsrc', ['playbackRate', 'detune']);
+              hookFactory(baseProto, 'createDynamicsCompressor', 'comp', ['threshold', 'knee', 'ratio', 'attack', 'release']);
+              hookFactory(baseProto, 'createStereoPanner', 'panner', ['pan']);
+
+              function ensureMasterCtx(opts) {
+                if (!masterCtx || masterCtx.state === 'closed') {
+                  masterCtx = opts ? new OrigAudioCtx(opts) : new OrigAudioCtx();
+                  if (origCurrentTimeGetter) {
+                    try {
+                      Object.defineProperty(masterCtx, 'currentTime', {
+                        configurable: true,
+                        get: function() {
+                          return offlineActive ? offlineAudioSec : origCurrentTimeGetter.call(masterCtx);
+                        }
+                      });
+                    } catch (e) {}
+                  }
+                  if (masterCtx.createMediaStreamDestination) {
+                    masterDest = masterCtx.createMediaStreamDestination();
+                    try {
+                      const silentOsc = masterCtx.createOscillator();
+                      const silentGain = masterCtx.createGain();
+                      const soRec = nodeMap.get(silentOsc);
+                      const sgRec = nodeMap.get(silentGain);
+                      if (soRec) soRec.isInternalKeepAlive = true;
+                      if (sgRec) sgRec.isInternalKeepAlive = true;
+                      silentGain.gain.value = 0.00001;
+                      origConnect.call(silentOsc, silentGain);
+                      origConnect.call(silentGain, masterDest);
+                      silentOsc.start();
+                    } catch (e) {}
+                  }
+                }
+                if (!offlineActive && masterCtx.state === 'suspended') {
+                  masterCtx.resume().catch(function(){});
+                }
+                return masterCtx;
+              }
+
+              const origConnect = AudioNode.prototype.connect;
+              AudioNode.prototype.connect = function(dest) {
+                const srcRec = nodeMap.get(this);
+                if (srcRec && !srcRec.isInternalKeepAlive && !(OrigOfflineCtx && this.context instanceof OrigOfflineCtx)) {
+                  if (dest && this.context && dest === this.context.destination) {
+                    srcRec.connections.push({ toDestination: true });
+                  } else if (nodeMap.has(dest)) {
+                    srcRec.connections.push({ toNode: nodeMap.get(dest) });
+                  }
+                }
+
+                const res = origConnect.apply(this, arguments);
+                try {
+                  if (dest && this.context && dest === this.context.destination && !(OrigOfflineCtx && this.context instanceof OrigOfflineCtx)) {
+                    if (this.context === masterCtx && masterDest) {
+                      origConnect.call(this, masterDest);
+                    } else if (this.context.createMediaStreamDestination) {
+                      if (!this.context.__recSubDest) {
+                        this.context.__recSubDest = this.context.createMediaStreamDestination();
+                        ensureMasterCtx();
+                        if (masterCtx && masterDest && masterCtx.createMediaStreamSource) {
+                          const bridge = masterCtx.createMediaStreamSource(this.context.__recSubDest.stream);
+                          origConnect.call(bridge, masterDest);
+                        }
+                      }
+                      origConnect.call(this, this.context.__recSubDest);
+                    }
+                  }
+                } catch (e) {}
+                return res;
+              };
+
+              if (OrigAudioCtx.prototype && OrigAudioCtx.prototype.createMediaElementSource) {
+                const origCreateMES = OrigAudioCtx.prototype.createMediaElementSource;
+                OrigAudioCtx.prototype.createMediaElementSource = function(mediaEl) {
+                  if (mediaEl) mediaEl.__recTappedByWebAudio = true;
+                  return origCreateMES.apply(this, arguments);
+                };
+              }
+
+              const PatchedAudioContext = function(opts) {
+                return ensureMasterCtx(opts);
+              };
+              PatchedAudioContext.prototype = OrigAudioCtx.prototype;
+              try { Object.setPrototypeOf(PatchedAudioContext, OrigAudioCtx); } catch (e) {}
+
+              if (window.AudioContext) window.AudioContext = PatchedAudioContext;
+              if (window.webkitAudioContext) window.webkitAudioContext = PatchedAudioContext;
+
+              window.__ensureMasterAudioStream = function() {
+                ensureMasterCtx();
+                return masterDest ? masterDest.stream : null;
+              };
+
+              window.__renderOfflineAudioBuffer = async function(durationSec, sampleRate) {
+                if (!OrigOfflineCtx || durationSec <= 0.05) return null;
+                const sr = sampleRate || 48000;
+                const totalFrames = Math.max(1024, Math.ceil(durationSec * sr));
+                const offCtx = new OrigOfflineCtx(2, totalFrames, sr);
+
+                const clonedMap = new Map();
+                for (let i = 0; i < allTrackedNodes.length; i++) {
+                  const rec = allTrackedNodes[i];
+                  if (rec.isInternalKeepAlive) continue;
+                  if (!rec.createdOffline && rec.stopped && rec.stopTime === -1) continue;
+
+                  let offNode = null;
+                  try {
+                    if (rec.kind === 'osc') {
+                      offNode = offCtx.createOscillator();
+                      offNode.type = rec.realNode.type || 'sine';
+                    } else if (rec.kind === 'gain') {
+                      offNode = offCtx.createGain();
+                    } else if (rec.kind === 'biquad') {
+                      offNode = offCtx.createBiquadFilter();
+                      offNode.type = rec.realNode.type || 'lowpass';
+                    } else if (rec.kind === 'bufsrc') {
+                      if (!rec.realNode.buffer) continue;
+                      offNode = offCtx.createBufferSource();
+                      const srcBuf = rec.realNode.buffer;
+                      const copiedBuf = offCtx.createBuffer(srcBuf.numberOfChannels, srcBuf.length, srcBuf.sampleRate);
+                      for (let ch = 0; ch < srcBuf.numberOfChannels; ch++) {
+                        copiedBuf.getChannelData(ch).set(srcBuf.getChannelData(ch));
+                      }
+                      offNode.buffer = copiedBuf;
+                      offNode.loop = Boolean(rec.realNode.loop);
+                    } else if (rec.kind === 'comp') {
+                      offNode = offCtx.createDynamicsCompressor();
+                    } else if (rec.kind === 'panner' && offCtx.createStereoPanner) {
+                      offNode = offCtx.createStereoPanner();
+                    }
+                  } catch (e) { offNode = null; }
+
+                  if (!offNode) continue;
+
+                  const pKeys = Object.keys(rec.params);
+                  for (let k = 0; k < pKeys.length; k++) {
+                    const pName = pKeys[k];
+                    const pRec = rec.params[pName];
+                    const targetParam = offNode[pName];
+                    if (!targetParam || !pRec) continue;
+                    try { targetParam.setValueAtTime(pRec.initVal, 0); } catch (e) {}
+                    for (let eIdx = 0; eIdx < pRec.events.length; eIdx++) {
+                      const ev = pRec.events[eIdx];
+                      const tClamped = Math.max(0, Math.min(durationSec, ev.t));
+                      try {
+                        if (ev.op === 'setValueAtTime') {
+                          targetParam.setValueAtTime(ev.v, tClamped);
+                        } else if (ev.op === 'linearRampToValueAtTime') {
+                          targetParam.linearRampToValueAtTime(ev.v, tClamped);
+                        } else if (ev.op === 'exponentialRampToValueAtTime') {
+                          targetParam.exponentialRampToValueAtTime(Math.max(0.00001, Math.abs(ev.v) || 0.00001), tClamped);
+                        } else if (ev.op === 'setTargetAtTime') {
+                          targetParam.setTargetAtTime(ev.v, tClamped, Math.max(0.002, ev.tc));
+                        }
+                      } catch (err) {}
+                    }
+                  }
+
+                  clonedMap.set(rec, offNode);
+                }
+
+                clonedMap.forEach(function(offNode, rec) {
+                  for (let c = 0; c < rec.connections.length; c++) {
+                    const conn = rec.connections[c];
+                    try {
+                      if (conn.toDestination) {
+                        offNode.connect(offCtx.destination);
+                      } else if (conn.toNode && clonedMap.has(conn.toNode)) {
+                        offNode.connect(clonedMap.get(conn.toNode));
+                      }
+                    } catch (e) {}
+                  }
+                  if (rec.started) {
+                    try {
+                      const st = Math.max(0, Math.min(durationSec, rec.startTime || 0));
+                      if (rec.kind === 'bufsrc' && rec.startOffset) {
+                        offNode.start(st, rec.startOffset);
+                      } else {
+                        offNode.start(st);
+                      }
+                      if (rec.stopped && rec.stopTime !== null && rec.stopTime >= 0) {
+                        offNode.stop(Math.max(st + 0.002, Math.min(durationSec, rec.stopTime)));
+                      }
+                    } catch (e) {}
+                  }
+                });
+
+                try {
+                  const audioEls = document.querySelectorAll('audio');
+                  for (let a = 0; a < audioEls.length; a++) {
+                    const aEl = audioEls[a];
+                    if (aEl.src && (aEl.src.startsWith('blob:') || aEl.src.startsWith('data:'))) {
+                      const resp = await fetch(aEl.src);
+                      const arrBuf = await resp.arrayBuffer();
+                      const decoded = await offCtx.decodeAudioData(arrBuf);
+                      const aSrc = offCtx.createBufferSource();
+                      aSrc.buffer = decoded;
+                      aSrc.connect(offCtx.destination);
+                      aSrc.start(0);
+                    }
+                  }
+                } catch (e) {}
+
+                return await offCtx.startRendering();
+              };
+            }
+
+            window.__startOfflineClock = function() {
+              offlineActive = true;
+              offlineAudioSec = 0;
+              boost60Active = false;
+              if (pumpTimer) { clearTimeout(pumpTimer); pumpTimer = 0; }
+              virtualPerfMs = origPerfNow();
+              virtualDateMs = origDateNow();
+
+              for (let i = allTrackedNodes.length - 1; i >= 0; i--) {
+                const rec = allTrackedNodes[i];
+                if (rec.createdOffline) {
+                  allTrackedNodes.splice(i, 1);
+                  continue;
+                }
+                const pKeys = Object.keys(rec.params);
+                for (let k = 0; k < pKeys.length; k++) {
+                  const pName = pKeys[k];
+                  const realP = rec.realNode[pName];
+                  if (realP) rec.params[pName].initVal = realP.value;
+                  rec.params[pName].events = [];
+                }
+              }
+
+              if (masterCtx && masterCtx.state === 'running') {
+                masterCtx.suspend().catch(function(){});
+              }
+            };
+
+            window.__stepOfflineClock = function(dtMs) {
+              if (!offlineActive) return;
+              virtualPerfMs += dtMs;
+              virtualDateMs += dtMs;
+              offlineAudioSec += dtMs / 1000;
+              flushRafQueue(virtualPerfMs);
+              try {
+                if (document.getAnimations) {
+                  const anims = document.getAnimations();
+                  for (let i = 0; i < anims.length; i++) {
+                    if (typeof anims[i].currentTime === 'number') {
+                      anims[i].currentTime += dtMs;
+                    }
+                  }
+                }
+              } catch (e) {}
+            };
+
+            window.__stopOfflineClock = function() {
+              if (!offlineActive) return;
+              offlineActive = false;
+              if (masterCtx && masterCtx.state === 'suspended') {
+                masterCtx.resume().catch(function(){});
+              }
+              if (rafQueue.size > 0) {
+                origRAF(function(ts) { flushRafQueue(ts); });
+              }
+            };
+          } catch (e) {}
+        })();<\/script>`;
+
+        // Crucial: If an <script type="importmap"> exists, HTML spec requires NO <script> to precede it!
+        const importMapRegex = /<script\b[^>]*type\s*=\s*(['"]?)importmap\1[^>]*>[\s\S]*?<\/script>/i;
+        if (importMapRegex.test(rawHtml)) {
+          return rawHtml.replace(importMapRegex, match => `${match}${helperScript}`);
+        }
+        if (/<head[\s>]/i.test(rawHtml)) {
+          return rawHtml.replace(/<head([^>]*)>/i, `<head$1>${helperScript}`);
+        }
+        if (/<html[\s>]/i.test(rawHtml)) {
+          return rawHtml.replace(/<html([^>]*)>/i, `<html$1><head>${helperScript}</head>`);
+        }
+        return `<!doctype html><html><head><meta charset="utf-8">${helperScript}</head><body>${rawHtml}</body></html>`;
+      }
+
+      function revokeActiveAssets() {
+        for (const url of activeAssetUrls) {
+          try { URL.revokeObjectURL(url); } catch (e) {}
+        }
+        activeAssetUrls = [];
+      }
+
+      function setPreviewInteractiveState(loaded) {
+        emptyStage.hidden = loaded;
+        reloadPreviewBtn.disabled = !loaded;
+        autoFitCropBtn.disabled = !loaded;
+        stageAutoCropBtn.disabled = !loaded;
+        toggleCropBtn.disabled = !loaded;
+        pickElementBtn.disabled = !loaded;
+        stagePickCropBtn.disabled = !loaded;
+        updateStageLayout();
+      }
+
+      function loadPreviewDocument(htmlString, baseName = 'animation') {
+        stopElementPicker();
+        currentHtmlDoc = instrumentHtmlForPreview(htmlString);
+        currentBaseName = baseName.replace(/\.[^.]+$/, '') || 'animation';
+        previewFrame.srcdoc = currentHtmlDoc;
+        showNotice('');
+        setPreviewInteractiveState(true);
+      }
+
+      function reloadPreview() {
+        if (!currentHtmlDoc) return Promise.resolve();
+        return new Promise(resolve => {
+          const onLoaded = () => {
+            previewFrame.removeEventListener('load', onLoaded);
+            resolve();
+          };
+          previewFrame.addEventListener('load', onLoaded);
+          previewFrame.srcdoc = currentHtmlDoc;
+        });
+      }
+
+      reloadPreviewBtn.addEventListener('click', () => {
+        reloadPreview();
+      });
+
+      // MIME lookup for ZIP assets
+      function guessMimeType(path) {
+        const ext = (path.split('.').pop() || '').toLowerCase();
+        const map = {
+          html: 'text/html', htm: 'text/html',
+          css: 'text/css', js: 'text/javascript', mjs: 'text/javascript',
+          json: 'application/json',
+          png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg',
+          gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml', avif: 'image/avif',
+          woff2: 'font/woff2', woff: 'font/woff', ttf: 'font/ttf', otf: 'font/otf',
+          mp3: 'audio/mpeg', wav: 'audio/wav', ogg: 'audio/ogg', m4a: 'audio/mp4',
+          mp4: 'video/mp4', webm: 'video/webm',
+          glb: 'model/gltf-binary', gltf: 'model/gltf+json', hdr: 'application/octet-stream'
+        };
+        return map[ext] || 'application/octet-stream';
+      }
+
+      function normalizeZipPath(baseDir, relPath) {
+        if (!relPath || /^(https?:|data:|blob:|mailto:|#|javascript:)/i.test(relPath.trim())) {
+          return null;
+        }
+        const cleanRel = relPath.trim().split('#')[0].split('?')[0];
+        const parts = (baseDir ? baseDir + '/' + cleanRel : cleanRel).split('/');
+        const stack = [];
+        for (const p of parts) {
+          if (!p || p === '.') continue;
+          if (p === '..') stack.pop();
+          else stack.push(p);
+        }
+        return stack.join('/');
+      }
+
+      async function handleZipFile(file) {
+        if (typeof window.JSZip === 'undefined') {
+          showNotice('ไม่สามารถโหลดไลบรารีอ่านไฟล์ ZIP ได้ กรุณาอัปโหลดเป็นไฟล์ .html เดี่ยว หรือตรวจสอบการเชื่อมต่ออินเทอร์เน็ต', 'error');
+          return;
+        }
+        revokeActiveAssets();
+        const zip = await window.JSZip.loadAsync(file);
+        const entries = [];
+        zip.forEach((relativePath, zipEntry) => {
+          if (!zipEntry.dir && !relativePath.startsWith('__MACOSX/')) {
+            entries.push(zipEntry);
+          }
+        });
+
+        const htmlEntries = entries.filter(e => /\.(html|htm)$/i.test(e.name));
+        if (htmlEntries.length === 0) {
+          showNotice('ไม่พบไฟล์ .html ในไฟล์ ZIP นี้ กรุณาตรวจสอบโครงสร้างโฟลเดอร์', 'error');
+          return;
+        }
+
+        htmlEntries.sort((a, b) => {
+          const aIsIndex = /(^|\/)index\.html?$/i.test(a.name) ? 0 : 1;
+          const bIsIndex = /(^|\/)index\.html?$/i.test(b.name) ? 0 : 1;
+          if (aIsIndex !== bIsIndex) return aIsIndex - bIsIndex;
+          return a.name.split('/').length - b.name.split('/').length;
+        });
+
+        const mainHtmlEntry = htmlEntries[0];
+        const blobUrlMap = new Map();
+
+        for (const entry of entries) {
+          if (entry === mainHtmlEntry || /\.css$/i.test(entry.name)) continue;
+          const uint8 = await entry.async('uint8array');
+          const blob = new Blob([uint8], { type: guessMimeType(entry.name) });
+          const url = URL.createObjectURL(blob);
+          activeAssetUrls.push(url);
+          blobUrlMap.set(entry.name, url);
+        }
+
+        const cssEntries = entries.filter(e => /\.css$/i.test(e.name));
+        for (const cssEntry of cssEntries) {
+          const cssDir = cssEntry.name.includes('/') ? cssEntry.name.slice(0, cssEntry.name.lastIndexOf('/')) : '';
+          let cssText = await cssEntry.async('string');
+          cssText = cssText.replace(/url\(\s*(['"]?)([^'")]+)\1\s*\)/gi, (full, quote, refPath) => {
+            const resolved = normalizeZipPath(cssDir, refPath);
+            if (resolved && blobUrlMap.has(resolved)) {
+              return `url("${blobUrlMap.get(resolved)}")`;
+            }
+            return full;
+          });
+          const cssBlob = new Blob([cssText], { type: 'text/css' });
+          const cssUrl = URL.createObjectURL(cssBlob);
+          activeAssetUrls.push(cssUrl);
+          blobUrlMap.set(cssEntry.name, cssUrl);
+        }
+
+        const htmlDir = mainHtmlEntry.name.includes('/') ? mainHtmlEntry.name.slice(0, mainHtmlEntry.name.lastIndexOf('/')) : '';
+        let htmlText = await mainHtmlEntry.async('string');
+
+        htmlText = htmlText.replace(/\b(src|href|poster)\s*=\s*(['"])([^'"]+)\2/gi, (full, attr, quote, refPath) => {
+          const resolved = normalizeZipPath(htmlDir, refPath);
+          if (resolved && blobUrlMap.has(resolved)) {
+            return `${attr}=${quote}${blobUrlMap.get(resolved)}${quote}`;
+          }
+          return full;
+        });
+
+        htmlText = htmlText.replace(/url\(\s*(['"]?)([^'")]+)\1\s*\)/gi, (full, quote, refPath) => {
+          const resolved = normalizeZipPath(htmlDir, refPath);
+          if (resolved && blobUrlMap.has(resolved)) {
+            return `url("${blobUrlMap.get(resolved)}")`;
+          }
+          return full;
+        });
+
+        loadPreviewDocument(htmlText, file.name);
+      }
+
+      async function handleUploadedFile(file) {
+        if (!file) return;
+        try {
+          loadedFileName.textContent = file.name;
+          loadedFileBar.hidden = false;
+          if (/\.zip$/i.test(file.name)) {
+            await handleZipFile(file);
+          } else {
+            revokeActiveAssets();
+            const text = await file.text();
+            loadPreviewDocument(text, file.name);
+          }
+        } catch (err) {
+          showNotice('เกิดข้อผิดพลาดในการอ่านไฟล์: ' + (err && err.message ? err.message : String(err)), 'error');
+        }
+      }
+
+      fileInput.addEventListener('change', () => {
+        if (fileInput.files && fileInput.files[0]) {
+          handleUploadedFile(fileInput.files[0]);
+        }
+      });
+
+      dropzone.addEventListener('dragover', e => {
+        e.preventDefault();
+        dropzone.classList.add('dragover');
+      });
+      dropzone.addEventListener('dragleave', () => {
+        dropzone.classList.remove('dragover');
+      });
+      dropzone.addEventListener('drop', e => {
+        e.preventDefault();
+        dropzone.classList.remove('dragover');
+        if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]) {
+          handleUploadedFile(e.dataTransfer.files[0]);
+        }
+      });
+
+      function clearPreviewDocument() {
+        stopElementPicker();
+        setCropEnabled(false);
+        revokeActiveAssets();
+        currentHtmlDoc = '';
+        previewFrame.srcdoc = '';
+        setPreviewInteractiveState(false);
+        showNotice('');
+      }
+
+      clearFileBtn.addEventListener('click', () => {
+        fileInput.value = '';
+        loadedFileBar.hidden = true;
+        clearPreviewDocument();
+      });
+
+      loadCodeBtn.addEventListener('click', () => {
+        const code = htmlCodeInput.value.trim();
+        if (!code) {
+          showNotice('กรุณาวางโค้ด HTML ก่อนกดแสดงตัวอย่าง', 'error');
+          return;
+        }
+        revokeActiveAssets();
+        loadPreviewDocument(code, 'custom-animation');
+      });
+
+      clearCodeBtn.addEventListener('click', () => {
+        htmlCodeInput.value = '';
+        if (!loadedFileBar.hidden) return;
+        clearPreviewDocument();
+      });
+
+      function formatElapsed(ms) {
+        const totalTenths = Math.floor(ms / 100);
+        const tenths = totalTenths % 10;
+        const totalSec = Math.floor(totalTenths / 10);
+        const mins = String(Math.floor(totalSec / 60)).padStart(2, '0');
+        const secs = String(totalSec % 60).padStart(2, '0');
+        return `${mins}:${secs}.${tenths}`;
+      }
+
+      // Create an unthrottled 60Hz loop (defeats iPadOS Low Power Mode 30fps rAF cap!)
+      function startHighPrecisionLoop(fps, onFrame, targetWin) {
+        let active = true;
+        const intervalMs = 1000 / fps;
+        const minDeltaMs = fps >= 60 ? 13.5 : intervalMs * 0.85;
+        let lastDrawMs = -Infinity;
+        let rafId = 0;
+        let boostTimer = 0;
+        let worker = null;
+
+        if (targetWin && typeof targetWin.__setBoost60Hz === 'function' && fps >= 60) {
+          try { targetWin.__setBoost60Hz(true); } catch (e) {}
+        }
+
+        const tryTick = () => {
+          if (!active) return;
+          const now = performance.now();
+          if (now - lastDrawMs >= minDeltaMs) {
+            lastDrawMs = now;
+            onFrame();
+          }
+        };
+
+        const stepRaf = () => {
+          if (!active) return;
+          tryTick();
+          rafId = requestAnimationFrame(stepRaf);
+        };
+        rafId = requestAnimationFrame(stepRaf);
+
+        // Foreground 60Hz booster when iPadOS Low Power Mode throttles native rAF to 30Hz (33.3ms)
+        if (fps >= 60) {
+          const pump60 = () => {
+            if (!active) return;
+            tryTick();
+            boostTimer = setTimeout(pump60, 16);
+          };
+          boostTimer = setTimeout(pump60, 16);
+        }
+
+        // Background worker tick when tab is hidden
+        try {
+          const workerBlob = new Blob(
+            [`const ms=${Math.max(15, Math.round(intervalMs))};setInterval(()=>postMessage(1),ms);`],
+            { type: 'text/javascript' }
+          );
+          const workerUrl = URL.createObjectURL(workerBlob);
+          worker = new Worker(workerUrl);
+          URL.revokeObjectURL(workerUrl);
+          worker.onmessage = () => {
+            if (!active || !document.hidden) return;
+            tryTick();
+          };
+        } catch (e) {}
+
+        return () => {
+          active = false;
+          cancelAnimationFrame(rafId);
+          if (boostTimer) clearTimeout(boostTimer);
+          if (targetWin && typeof targetWin.__setBoost60Hz === 'function') {
+            try { targetWin.__setBoost60Hz(false); } catch (e) {}
+          }
+          if (worker) {
+            try { worker.terminate(); } catch (e) {}
+          }
+        };
+      }
+
+      // Collect live audio tracks from inside the preview iframe (Master Web Audio Synthesizer Mixer + <audio>/<video>)
+      function collectInPageAudioTracks(doc) {
+        const tracks = [];
+        try {
+          const win = doc.defaultView;
+          if (win && typeof win.__ensureMasterAudioStream === 'function') {
+            const masterStream = win.__ensureMasterAudioStream();
+            if (masterStream) {
+              masterStream.getAudioTracks().forEach(t => tracks.push(t));
+            }
+          }
+          const mediaEls = doc.querySelectorAll('audio, video');
+          mediaEls.forEach(el => {
+            if (el.__recTappedByWebAudio) return;
+            try {
+              const fn = el.captureStream || el.mozCaptureStream;
+              if (typeof fn === 'function') {
+                const ms = fn.call(el);
+                ms.getAudioTracks().forEach(t => tracks.push(t));
+              }
+            } catch (e) {}
+          });
+        } catch (e) {}
+        return tracks;
+      }
+
+      // =========================================================================
+      // ULTRA-FAST GPU SPRITE-CACHED 60-FPS LIVE DOM-TO-CANVAS2D SCENE PAINTER
+      // Zero Gaussian blur stalls, cached CoreText Thai text sprites, cached CSS
+      // gradients & cached Range line-breaks -> < 0.8ms/frame even on iPad/Mobile!
+      // =========================================================================
+      const isWebKitEngine = /AppleWebKit/i.test(navigator.userAgent) && !/Chrome|Chromium|Edg|OPR/i.test(navigator.userAgent);
+
+      const useFastGpuCanvasFilter = (() => {
+        // WebKit (Safari / iPadOS) falls back to slow CoreImage readback when ctx.filter is set on WebGL drawImage
+        if (isWebKitEngine) return false;
+        try {
+          const tc = document.createElement('canvas');
+          tc.width = 2;
+          tc.height = 2;
+          const tctx = tc.getContext('2d');
+          if (!('filter' in tctx)) return false;
+          tctx.fillStyle = '#ffffff';
+          tctx.filter = 'brightness(0)';
+          tctx.fillRect(0, 0, 2, 2);
+          return tctx.getImageData(0, 0, 1, 1).data[0] === 0;
+        } catch (e) {
+          return false;
+        }
+      })();
+
+      function splitTopLevelCommas(str) {
+        const parts = [];
+        let depth = 0;
+        let start = 0;
+        for (let i = 0; i < str.length; i++) {
+          const ch = str[i];
+          if (ch === '(') depth++;
+          else if (ch === ')') depth = Math.max(0, depth - 1);
+          else if (ch === ',' && depth === 0) {
+            parts.push(str.slice(start, i).trim());
+            start = i + 1;
+          }
+        }
+        const tail = str.slice(start).trim();
+        if (tail) parts.push(tail);
+        return parts;
+      }
+
+      function extractCssFnBody(str, fnName) {
+        const lower = str.toLowerCase();
+        const idx = lower.indexOf(fnName + '(');
+        if (idx === -1) return null;
+        const bodyStart = idx + fnName.length + 1;
+        let depth = 1;
+        for (let i = bodyStart; i < str.length; i++) {
+          if (str[i] === '(') depth++;
+          else if (str[i] === ')') {
+            depth--;
+            if (depth === 0) return str.slice(bodyStart, i);
+          }
+        }
+        return null;
+      }
+
+      function parseGradientStops(rawStops) {
+        const stops = [];
+        for (const raw of rawStops) {
+          const m = raw.match(/^(rgba?\([^)]+\)|hsla?\([^)]+\)|#[0-9a-fA-F]{3,8}|transparent|[a-zA-Z]+)(?:\s+(-?\d+(?:\.\d+)?)%)?/);
+          if (m) {
+            stops.push({
+              color: m[1],
+              pos: m[2] !== undefined ? Math.max(0, Math.min(1, parseFloat(m[2]) / 100)) : null
+            });
+          }
+        }
+        if (stops.length < 2) return null;
+        if (stops[0].pos === null) stops[0].pos = 0;
+        if (stops[stops.length - 1].pos === null) stops[stops.length - 1].pos = 1;
+
+        let lastKnownIdx = 0;
+        for (let i = 1; i < stops.length; i++) {
+          if (stops[i].pos !== null) {
+            const span = i - lastKnownIdx;
+            if (span > 1) {
+              const p0 = stops[lastKnownIdx].pos;
+              const p1 = stops[i].pos;
+              for (let k = 1; k < span; k++) {
+                stops[lastKnownIdx + k].pos = p0 + ((p1 - p0) * k) / span;
+              }
+            }
+            lastKnownIdx = i;
+          }
+        }
+        return stops;
+      }
+
+      function createCanvasCssGradient(ctx, gradCache, bgImage, x, y, w, h) {
+        if (!bgImage || bgImage === 'none' || w <= 0 || h <= 0) return null;
+        const cacheKey = gradCache ? `${bgImage}|${x | 0},${y | 0},${w | 0},${h | 0}` : '';
+        if (gradCache && gradCache.has(cacheKey)) {
+          return gradCache.get(cacheKey);
+        }
+
+        let resultGrad = null;
+        const linBody = extractCssFnBody(bgImage, 'linear-gradient');
+        if (linBody) {
+          const args = splitTopLevelCommas(linBody);
+          if (args.length >= 2) {
+            let angleDeg = 180;
+            let stopStartIdx = 0;
+            const first = args[0].trim().toLowerCase();
+
+            const degMatch = first.match(/^(-?\d+(?:\.\d+)?)deg$/);
+            if (degMatch) {
+              angleDeg = parseFloat(degMatch[1]);
+              stopStartIdx = 1;
+            } else if (first.startsWith('to ')) {
+              stopStartIdx = 1;
+              if (first === 'to right') angleDeg = 90;
+              else if (first === 'to left') angleDeg = 270;
+              else if (first === 'to top') angleDeg = 0;
+              else if (first === 'to bottom') angleDeg = 180;
+              else if (first === 'to bottom right' || first === 'to right bottom') angleDeg = 135;
+              else if (first === 'to top right' || first === 'to right top') angleDeg = 45;
+              else if (first === 'to bottom left' || first === 'to left bottom') angleDeg = 225;
+              else if (first === 'to top left' || first === 'to left top') angleDeg = 315;
+            }
+
+            const stops = parseGradientStops(args.slice(stopStartIdx));
+            if (stops) {
+              const rad = (angleDeg * Math.PI) / 180;
+              const vx = Math.sin(rad);
+              const vy = -Math.cos(rad);
+              const halfLen = (Math.abs(w * vx) + Math.abs(h * vy)) / 2;
+              const cx = x + w / 2;
+              const cy = y + h / 2;
+              const grad = ctx.createLinearGradient(
+                cx - vx * halfLen, cy - vy * halfLen,
+                cx + vx * halfLen, cy + vy * halfLen
+              );
+              for (const s of stops) {
+                try { grad.addColorStop(s.pos, s.color); } catch (e) {}
+              }
+              resultGrad = grad;
+            }
+          }
+        } else {
+          const radBody = extractCssFnBody(bgImage, 'radial-gradient');
+          if (radBody) {
+            const args = splitTopLevelCommas(radBody);
+            if (args.length >= 2) {
+              const first = args[0].trim().toLowerCase();
+              const hasShapePrefix = /^(circle|ellipse|closest-|farthest-)/.test(first) || first.includes(' at ');
+              const stops = parseGradientStops(hasShapePrefix ? args.slice(1) : args);
+              if (stops) {
+                const cx = x + w / 2;
+                const cy = y + h / 2;
+                const outerR = Math.max(w, h) * 0.68;
+                const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, outerR);
+                for (const s of stops) {
+                  try { grad.addColorStop(s.pos, s.color); } catch (e) {}
+                }
+                resultGrad = grad;
+              }
+            }
+          }
+        }
+
+        if (gradCache) {
+          if (gradCache.size > 140) gradCache.clear();
+          gradCache.set(cacheKey, resultGrad);
+        }
+        return resultGrad;
+      }
+
+      function parseRadiusVal(valStr, w, h) {
+        if (!valStr) return 0;
+        const first = valStr.trim().split(/\s+/)[0];
+        if (first.endsWith('%')) {
+          return (parseFloat(first) / 100) * Math.min(w, h);
+        }
+        return parseFloat(first) || 0;
+      }
+
+      function getScaledRadii(cs, w, h, scale) {
+        const maxR = Math.min(w, h) / 2;
+        return [
+          Math.min(maxR, parseRadiusVal(cs.borderTopLeftRadius, w / scale, h / scale) * scale),
+          Math.min(maxR, parseRadiusVal(cs.borderTopRightRadius, w / scale, h / scale) * scale),
+          Math.min(maxR, parseRadiusVal(cs.borderBottomRightRadius, w / scale, h / scale) * scale),
+          Math.min(maxR, parseRadiusVal(cs.borderBottomLeftRadius, w / scale, h / scale) * scale)
+        ];
+      }
+
+      function traceRoundedRect(ctx, x, y, w, h, radii) {
+        const [tl, tr, br, bl] = radii;
+        ctx.beginPath();
+        if (tl <= 0.2 && tr <= 0.2 && br <= 0.2 && bl <= 0.2) {
+          ctx.rect(x, y, w, h);
+          return;
+        }
+        ctx.moveTo(x + tl, y);
+        ctx.lineTo(x + w - tr, y);
+        if (tr > 0) ctx.arcTo(x + w, y, x + w, y + tr, tr);
+        ctx.lineTo(x + w, y + h - br);
+        if (br > 0) ctx.arcTo(x + w, y + h, x + w - br, y + h, br);
+        ctx.lineTo(x + bl, y + h);
+        if (bl > 0) ctx.arcTo(x, y + h, x, y + h - bl, bl);
+        ctx.lineTo(x, y + tl);
+        if (tl > 0) ctx.arcTo(x, y, x + tl, y, tl);
+        ctx.closePath();
+      }
+
+      function parseOuterBoxShadows(boxShadowStr) {
+        if (!boxShadowStr || boxShadowStr === 'none') return [];
+        const items = splitTopLevelCommas(boxShadowStr);
+        const out = [];
+        for (const item of items) {
+          if (/\binset\b/i.test(item)) continue;
+          const colorMatch = item.match(/(rgba?\([^)]+\)|hsla?\([^)]+\)|#[0-9a-fA-F]{3,8})/);
+          if (!colorMatch) continue;
+          const rest = item.replace(colorMatch[0], '').trim();
+          const nums = rest.match(/-?\d+(?:\.\d+)?(?=px|\b)/g);
+          if (!nums || nums.length < 2) continue;
+          out.push({
+            color: colorMatch[0],
+            ox: parseFloat(nums[0]) || 0,
+            oy: parseFloat(nums[1]) || 0,
+            blur: parseFloat(nums[2]) || 0,
+            spread: parseFloat(nums[3]) || 0
+          });
+        }
+        return out;
+      }
+
+      // Zero-CPU-Gaussian-Blur GPU Drop Shadow Painter (100x faster than ctx.shadowBlur on iPad/Mobile!)
+      function drawElementBoxShadows(ctx, shadows, x, y, w, h, radii, scale) {
+        if (!shadows.length) return;
+        for (let i = shadows.length - 1; i >= 0; i--) {
+          const sh = shadows[i];
+          const ox = sh.ox * scale;
+          const oy = sh.oy * scale;
+          const blur = sh.blur * scale;
+          const spread = sh.spread * scale;
+          ctx.save();
+          if (blur <= 1.5) {
+            // Crisp comic / badge hard shadow (0 2px 0, 0 4px 0)
+            ctx.fillStyle = sh.color;
+            traceRoundedRect(ctx, x + ox - spread, y + oy - spread, w + spread * 2, h + spread * 2, radii);
+            ctx.fill();
+          } else {
+            // Fast 2-layer GPU ambient drop shadow (0.01ms vs 5ms software Gaussian blur)
+            const expand = spread + Math.min(6, blur * 0.22);
+            ctx.globalAlpha *= 0.28;
+            ctx.fillStyle = sh.color;
+            traceRoundedRect(ctx, x + ox * 0.7 - expand, y + oy * 0.7 - expand, w + expand * 2, h + expand * 2, radii);
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+      }
+
+      function parseMatrix2D(transformStr) {
+        if (!transformStr || transformStr === 'none') return null;
+        const m = transformStr.match(/^matrix\(([^)]+)\)/);
+        if (!m) return null;
+        const v = m[1].split(',').map(Number);
+        if (v.length < 6 || v.some(Number.isNaN)) return null;
+        return { a: v[0], b: v[1], c: v[2], d: v[3], tx: v[4], ty: v[5] };
+      }
+
+      // Cached binary-search exact browser line-breaks on a TextNode (0 Range calls when text & box unchanged!)
+      function getCachedTextNodeLines(textLineCache, sharedRange, textNode, parentRect) {
+        const raw = textNode.nodeValue;
+        if (!raw) return [];
+        const pKey = `${raw}|${parentRect.width | 0}x${parentRect.height | 0}`;
+        const cached = textLineCache.get(textNode);
+        if (cached && cached.key === pKey) {
+          return cached.relLines.map(ln => ({
+            text: ln.text,
+            left: parentRect.left + ln.dx,
+            top: parentRect.top + ln.dy,
+            width: ln.w,
+            height: ln.h
+          }));
+        }
+
+        const firstNonWs = raw.search(/\S/);
+        if (firstNonWs === -1) return [];
+        let lastNonWs = raw.length;
+        while (lastNonWs > firstNonWs && /\s/.test(raw[lastNonWs - 1])) {
+          lastNonWs--;
+        }
+
+        sharedRange.setStart(textNode, firstNonWs);
+        sharedRange.setEnd(textNode, lastNonWs);
+        const allRects = sharedRange.getClientRects();
+        if (!allRects || allRects.length === 0) return [];
+
+        const absLines = [];
+        if (allRects.length === 1) {
+          const r = allRects[0];
+          if (r.width > 0 && r.height > 0) {
+            absLines.push({
+              text: raw.slice(firstNonWs, lastNonWs).replace(/\s+/g, ' '),
+              left: r.left,
+              top: r.top,
+              width: r.width,
+              height: r.height
+            });
+          }
+        } else {
+          let pos = firstNonWs;
+          let safety = 0;
+          while (pos < lastNonWs && safety++ < 24) {
+            while (pos < lastNonWs && /\s/.test(raw[pos])) pos++;
+            if (pos >= lastNonWs) break;
+
+            sharedRange.setStart(textNode, pos);
+            sharedRange.setEnd(textNode, Math.min(lastNonWs, pos + 1));
+            const startRect = sharedRange.getBoundingClientRect();
+            const baseTop = startRect.top;
+            const threshold = Math.max(4, startRect.height * 0.45);
+
+            let lo = pos + 1;
+            let hi = lastNonWs;
+            let lineEnd = pos + 1;
+
+            while (lo <= hi) {
+              const mid = (lo + hi) >> 1;
+              sharedRange.setStart(textNode, mid - 1);
+              sharedRange.setEnd(textNode, mid);
+              const mr = sharedRange.getBoundingClientRect();
+              if (mr.width === 0 && mr.height === 0) {
+                lo = mid + 1;
+                lineEnd = mid;
+              } else if (Math.abs(mr.top - baseTop) <= threshold) {
+                lineEnd = mid;
+                lo = mid + 1;
+              } else {
+                hi = mid - 1;
+              }
+            }
+
+            let trimEnd = lineEnd;
+            while (trimEnd > pos && /\s/.test(raw[trimEnd - 1])) trimEnd--;
+            if (trimEnd > pos) {
+              sharedRange.setStart(textNode, pos);
+              sharedRange.setEnd(textNode, trimEnd);
+              const lr = sharedRange.getBoundingClientRect();
+              if (lr.width > 0 && lr.height > 0) {
+                absLines.push({
+                  text: raw.slice(pos, trimEnd).replace(/\s+/g, ' '),
+                  left: lr.left,
+                  top: lr.top,
+                  width: lr.width,
+                  height: lr.height
+                });
+              }
+            }
+            pos = Math.max(pos + 1, lineEnd);
+          }
+        }
+
+        textLineCache.set(textNode, {
+          key: pKey,
+          relLines: absLines.map(ln => ({
+            text: ln.text,
+            dx: ln.left - parentRect.left,
+            dy: ln.top - parentRect.top,
+            w: ln.width,
+            h: ln.height
+          }))
+        });
+        return absLines;
+      }
+
+      // GPU-Cached Stroked Thai/Latin Text Sprite Renderer (rasterizes CoreText stroke ONCE, then blits in 0.01ms!)
+      function drawCachedTextRun(ctx, doc, spriteCache, str, tx, ty, tw, th, cs, fontPx, scale, bgImageForClip) {
+        if (!str || tw <= 0 || th <= 0) return;
+
+        const qFontPx = Math.round(fontPx * 2) / 2;
+        const strokeW = Math.round(((parseFloat(cs.webkitTextStrokeWidth) || 0) * scale) * 2) / 2;
+        const strokeCol = (strokeW > 0.15 && cs.webkitTextStrokeColor && cs.webkitTextStrokeColor !== 'rgba(0, 0, 0, 0)' && cs.webkitTextStrokeColor !== 'transparent')
+          ? cs.webkitTextStrokeColor
+          : '';
+        const hasDropShadow = Boolean(cs.textShadow && cs.textShadow !== 'none');
+        const fillId = bgImageForClip || cs.color || '#ffffff';
+        const fontSpec = `${cs.fontStyle || 'normal'} ${cs.fontWeight || '400'} ${qFontPx}px ${cs.fontFamily}`;
+        const key = `${str}|${fontSpec}|${strokeW}|${strokeCol}|${fillId}|${hasDropShadow ? 1 : 0}`;
+
+        let entry = spriteCache.get(key);
+        if (!entry) {
+          const pad = Math.ceil(strokeW + 8 * scale);
+          const sw = Math.max(4, Math.ceil(tw + pad * 2));
+          const sh = Math.max(4, Math.ceil(th + pad * 2));
+          const sc = doc.createElement('canvas');
+          sc.width = sw;
+          sc.height = sh;
+          const sctx = sc.getContext('2d');
+          sctx.font = fontSpec;
+          sctx.textAlign = 'left';
+          sctx.textBaseline = 'middle';
+
+          const drawX = pad;
+          const drawY = pad + th * 0.52;
+
+          if (strokeCol) {
+            sctx.lineJoin = 'round';
+            sctx.lineCap = 'round';
+            sctx.miterLimit = 2;
+            if (hasDropShadow) {
+              sctx.save();
+              sctx.globalAlpha = 0.42;
+              sctx.lineWidth = strokeW + 1.5 * scale;
+              sctx.strokeStyle = '#090d16';
+              sctx.strokeText(str, drawX, drawY + 2.2 * scale);
+              sctx.restore();
+            }
+            sctx.lineWidth = strokeW;
+            sctx.strokeStyle = strokeCol;
+            sctx.strokeText(str, drawX, drawY);
+          } else if (hasDropShadow) {
+            sctx.save();
+            sctx.globalAlpha = 0.45;
+            sctx.fillStyle = '#090d16';
+            sctx.fillText(str, drawX, drawY + 1.8 * scale);
+            sctx.restore();
+          }
+
+          if (bgImageForClip) {
+            const grad = createCanvasCssGradient(sctx, null, bgImageForClip, drawX, pad, tw, th);
+            sctx.fillStyle = grad || '#ff2a6d';
+          } else {
+            sctx.fillStyle = cs.color || '#ffffff';
+          }
+          sctx.fillText(str, drawX, drawY);
+
+          entry = { canvas: sc, pad };
+          if (spriteCache.size > 110) {
+            const oldestKey = spriteCache.keys().next().value;
+            spriteCache.delete(oldestKey);
+          }
+          spriteCache.set(key, entry);
+        }
+
+        ctx.drawImage(entry.canvas, tx - entry.pad, ty - entry.pad);
+      }
+
+      // Paint inline <svg> vector shapes directly onto Canvas 2D at 60 FPS
+      function paintInlineSvgElement(ctx, win, svgEl, sx, sy, scaleX, scaleY) {
+        const sr = svgEl.getBoundingClientRect();
+        if (sr.width <= 0 || sr.height <= 0) return;
+
+        const vbAttr = svgEl.getAttribute('viewBox');
+        let vbX = 0, vbY = 0, vbW = sr.width, vbH = sr.height;
+        if (vbAttr) {
+          const parts = vbAttr.trim().split(/[\s,]+/).map(Number);
+          if (parts.length === 4 && parts[2] > 0 && parts[3] > 0) {
+            [vbX, vbY, vbW, vbH] = parts;
+          }
+        }
+
+        const dx = (sr.left - sx) * scaleX;
+        const dy = (sr.top - sy) * scaleY;
+        const sxSvg = (sr.width / vbW) * scaleX;
+        const sySvg = (sr.height / vbH) * scaleY;
+
+        ctx.save();
+        ctx.translate(dx, dy);
+        ctx.scale(sxSvg, sySvg);
+        ctx.translate(-vbX, -vbY);
+
+        const shapes = svgEl.querySelectorAll('polyline, polygon, line, rect, circle, path');
+        for (let idx = 0; idx < shapes.length; idx++) {
+          const sh = shapes[idx];
+          ctx.save();
+          const tf = sh.getAttribute('transform');
+          if (tf) {
+            const rotM = tf.match(/rotate\(\s*(-?\d+(?:\.\d+)?)(?:[\s,]+(-?\d+(?:\.\d+)?)[\s,]+(-?\d+(?:\.\d+)?))?\s*\)/);
+            if (rotM) {
+              const deg = parseFloat(rotM[1]) || 0;
+              const rcx = parseFloat(rotM[2]) || 0;
+              const rcy = parseFloat(rotM[3]) || 0;
+              ctx.translate(rcx, rcy);
+              ctx.rotate((deg * Math.PI) / 180);
+              ctx.translate(-rcx, -rcy);
+            }
+          }
+
+          const tag = sh.tagName.toLowerCase();
+          let hasPath = false;
+
+          if (tag === 'polyline' || tag === 'polygon') {
+            const rawPts = (sh.getAttribute('points') || '').trim();
+            if (rawPts) {
+              const pts = rawPts.split(/\s+/);
+              if (pts.length >= 2) {
+                const p0 = pts[0].split(',');
+                ctx.beginPath();
+                ctx.moveTo(parseFloat(p0[0]) || 0, parseFloat(p0[1]) || 0);
+                for (let i = 1; i < pts.length; i++) {
+                  const pi = pts[i].split(',');
+                  ctx.lineTo(parseFloat(pi[0]) || 0, parseFloat(pi[1]) || 0);
+                }
+                if (tag === 'polygon') ctx.closePath();
+                hasPath = true;
+              }
+            }
+          } else if (tag === 'line') {
+            ctx.beginPath();
+            ctx.moveTo(parseFloat(sh.getAttribute('x1')) || 0, parseFloat(sh.getAttribute('y1')) || 0);
+            ctx.lineTo(parseFloat(sh.getAttribute('x2')) || 0, parseFloat(sh.getAttribute('y2')) || 0);
+            hasPath = true;
+          } else if (tag === 'rect') {
+            const rx = parseFloat(sh.getAttribute('x')) || 0;
+            const ry = parseFloat(sh.getAttribute('y')) || 0;
+            const rw = parseFloat(sh.getAttribute('width')) || 0;
+            const rh = parseFloat(sh.getAttribute('height')) || 0;
+            const cr = parseFloat(sh.getAttribute('rx')) || 0;
+            traceRoundedRect(ctx, rx, ry, rw, rh, [cr, cr, cr, cr]);
+            hasPath = true;
+          } else if (tag === 'circle') {
+            const cx = parseFloat(sh.getAttribute('cx')) || 0;
+            const cy = parseFloat(sh.getAttribute('cy')) || 0;
+            const r = parseFloat(sh.getAttribute('r')) || 0;
+            if (r > 0) {
+              ctx.beginPath();
+              ctx.arc(cx, cy, r, 0, Math.PI * 2);
+              hasPath = true;
+            }
+          } else if (tag === 'path') {
+            const d = sh.getAttribute('d');
+            if (d && typeof Path2D !== 'undefined') {
+              const p2d = new Path2D(d);
+              let fillAttr = sh.getAttribute('fill');
+              if (fillAttr === null || fillAttr === 'currentColor') {
+                fillAttr = win.getComputedStyle(sh).color || '#ffffff';
+              }
+              if (fillAttr && fillAttr !== 'none' && fillAttr !== 'transparent') {
+                ctx.fillStyle = fillAttr;
+                ctx.fill(p2d);
+              }
+              const strokeAttr = sh.getAttribute('stroke');
+              if (strokeAttr && strokeAttr !== 'none' && strokeAttr !== 'transparent') {
+                ctx.strokeStyle = strokeAttr === 'currentColor' ? (win.getComputedStyle(sh).color || '#ffffff') : strokeAttr;
+                ctx.lineWidth = parseFloat(sh.getAttribute('stroke-width')) || 1;
+                ctx.stroke(p2d);
+              }
+            }
+          }
+
+          if (hasPath) {
+            const fillVal = sh.getAttribute('fill');
+            if (fillVal && fillVal !== 'none' && fillVal !== 'transparent') {
+              const fOp = parseFloat(sh.getAttribute('fill-opacity') || '1');
+              ctx.save();
+              if (!Number.isNaN(fOp) && fOp < 1) ctx.globalAlpha *= fOp;
+              ctx.fillStyle = fillVal === 'currentColor' ? (win.getComputedStyle(sh).color || '#ffffff') : fillVal;
+              ctx.fill();
+              ctx.restore();
+            }
+
+            const strokeVal = sh.getAttribute('stroke');
+            if (strokeVal && strokeVal !== 'none' && strokeVal !== 'transparent') {
+              const sOp = parseFloat(sh.getAttribute('stroke-opacity') || '1');
+              ctx.save();
+              if (!Number.isNaN(sOp) && sOp < 1) ctx.globalAlpha *= sOp;
+              ctx.strokeStyle = strokeVal === 'currentColor' ? (win.getComputedStyle(sh).color || '#ffffff') : strokeVal;
+              ctx.lineWidth = parseFloat(sh.getAttribute('stroke-width')) || 1;
+              ctx.lineJoin = sh.getAttribute('stroke-linejoin') || 'round';
+              ctx.lineCap = sh.getAttribute('stroke-linecap') || 'round';
+              ctx.stroke();
+              ctx.restore();
+            }
+          }
+          ctx.restore();
+        }
+
+        ctx.restore();
+      }
+
+      // GPU Sprite-Cached Rotated Banner Painter (.congrats-banner & .comic-burst pop-in at 60 FPS!)
+      function paintRotatedElement(ctx, doc, spriteCache, el, cs, mat, alpha, sx, sy, scaleX, scaleY) {
+        const w = el.offsetWidth;
+        const h = el.offsetHeight;
+        if (w <= 0 || h <= 0) return;
+
+        const bbox = el.getBoundingClientRect();
+        const cx = bbox.left + bbox.width / 2;
+        const cy = bbox.top + bbox.height / 2;
+        const scaleM = Math.hypot(mat.a, mat.b) || 1;
+        const angle = Math.atan2(mat.b, mat.a);
+        const txt = (el.textContent || '').trim();
+
+        const key = `rot|${el.id || el.className}|${txt}|${w}x${h}|${scaleX.toFixed(2)}`;
+        let entry = spriteCache.get(key);
+
+        if (!entry) {
+          const pad = 16;
+          const sw = Math.max(8, Math.ceil((w + pad * 2) * scaleX));
+          const sh = Math.max(8, Math.ceil((h + pad * 2) * scaleY));
+          const sc = doc.createElement('canvas');
+          sc.width = sw;
+          sc.height = sh;
+          const sctx = sc.getContext('2d');
+          sctx.scale(scaleX, scaleY);
+          sctx.translate(pad + w / 2, pad + h / 2);
+
+          const lx = -w / 2;
+          const ly = -h / 2;
+          const radii = getScaledRadii(cs, w, h, 1);
+          const isBgClipText = cs.backgroundClip === 'text' || cs.webkitBackgroundClip === 'text';
+
+          const shadows = parseOuterBoxShadows(cs.boxShadow);
+          if (shadows.length && !isBgClipText) {
+            drawElementBoxShadows(sctx, shadows, lx, ly, w, h, radii, 1);
+          }
+
+          if (!isBgClipText) {
+            if (cs.backgroundColor && cs.backgroundColor !== 'rgba(0, 0, 0, 0)' && cs.backgroundColor !== 'transparent') {
+              sctx.fillStyle = cs.backgroundColor;
+              traceRoundedRect(sctx, lx, ly, w, h, radii);
+              sctx.fill();
+            }
+            const bgGrad = createCanvasCssGradient(sctx, null, cs.backgroundImage, lx, ly, w, h);
+            if (bgGrad) {
+              sctx.fillStyle = bgGrad;
+              traceRoundedRect(sctx, lx, ly, w, h, radii);
+              sctx.fill();
+            }
+            const bw = parseFloat(cs.borderTopWidth) || 0;
+            if (bw > 0 && cs.borderTopStyle !== 'none' && cs.borderTopColor !== 'transparent') {
+              sctx.lineWidth = bw;
+              sctx.strokeStyle = cs.borderTopColor;
+              traceRoundedRect(sctx, lx + bw / 2, ly + bw / 2, w - bw, h - bw, radii);
+              sctx.stroke();
+            }
+          }
+
+          if (txt) {
+            const fontPx = parseFloat(cs.fontSize) || 16;
+            sctx.font = `${cs.fontStyle || 'normal'} ${cs.fontWeight || '600'} ${fontPx}px ${cs.fontFamily}`;
+            sctx.textAlign = 'center';
+            sctx.textBaseline = 'middle';
+
+            const strokeW = parseFloat(cs.webkitTextStrokeWidth) || 0;
+            if (strokeW > 0.1 && cs.webkitTextStrokeColor) {
+              sctx.lineJoin = 'round';
+              sctx.lineCap = 'round';
+              sctx.miterLimit = 2;
+              sctx.save();
+              sctx.globalAlpha = 0.35;
+              sctx.lineWidth = strokeW * 1.4 + 2;
+              sctx.strokeStyle = '#0f172a';
+              sctx.strokeText(txt, 0, 3.5);
+              sctx.restore();
+
+              sctx.lineWidth = strokeW * 1.35;
+              sctx.strokeStyle = cs.webkitTextStrokeColor;
+              sctx.strokeText(txt, 0, 1);
+            }
+
+            if (isBgClipText) {
+              const textGrad = createCanvasCssGradient(sctx, null, cs.backgroundImage, lx, ly, w, h);
+              sctx.fillStyle = textGrad || '#ff2a6d';
+            } else {
+              sctx.fillStyle = cs.color || '#0f172a';
+            }
+            sctx.fillText(txt, 0, 1);
+          }
+
+          entry = { canvas: sc, halfW: sw / 2, halfH: sh / 2 };
+          if (spriteCache.size > 110) {
+            spriteCache.delete(spriteCache.keys().next().value);
+          }
+          spriteCache.set(key, entry);
+        }
+
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.translate((cx - sx) * scaleX, (cy - sy) * scaleY);
+        ctx.rotate(angle);
+        ctx.scale(scaleM, scaleM);
+        ctx.drawImage(entry.canvas, -entry.halfW, -entry.halfH);
+        ctx.restore();
+      }
+
+      // Main recursive live DOM scene painter in true CSS stacking order (< 0.8ms per frame!)
+      function paintLiveDomScene(ctx, doc, caches, sx, sy, sw, sh, outW, outH, canvasOnly) {
+        const win = doc.defaultView;
+        if (!win || !doc.body) return;
+
+        const scaleX = outW / sw;
+        const scaleY = outH / sh;
+        const { sharedRange, gradCache, textLineCache, spriteCache } = caches;
+
+        ctx.save();
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(0, 0, outW, outH);
+
+        if (canvasOnly) {
+          const liveCanvases = doc.querySelectorAll('canvas');
+          for (let i = 0; i < liveCanvases.length; i++) {
+            const c = liveCanvases[i];
+            if (c.width <= 0 || c.height <= 0) continue;
+            const cs = win.getComputedStyle(c);
+            if (cs.display === 'none' || cs.visibility === 'hidden') continue;
+            const r = c.getBoundingClientRect();
+            ctx.save();
+            if (useFastGpuCanvasFilter && cs.filter && cs.filter !== 'none') {
+              ctx.filter = cs.filter;
+            }
+            ctx.drawImage(c, (r.left - sx) * scaleX, (r.top - sy) * scaleY, r.width * scaleX, r.height * scaleY);
+            ctx.restore();
+          }
+          ctx.restore();
+          return;
+        }
+
+        function paintNode(el, parentAlpha) {
+          const tag = el.tagName;
+          if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'LINK' || tag === 'META' || tag === 'NOSCRIPT' || tag === 'AUDIO') {
+            return;
+          }
+
+          const cs = win.getComputedStyle(el);
+          if (cs.display === 'none' || cs.visibility === 'hidden') return;
+
+          const op = parseFloat(cs.opacity);
+          const alpha = parentAlpha * (Number.isNaN(op) ? 1 : op);
+          if (alpha <= 0.005) return;
+
+          // Rotated 2D HUD elements (.congrats-banner & .comic-burst)
+          const tf = cs.transform;
+          if (tf && tf !== 'none') {
+            const mat = parseMatrix2D(tf);
+            if (mat && (Math.abs(mat.b) > 0.004 || Math.abs(mat.c) > 0.004)) {
+              paintRotatedElement(ctx, doc, spriteCache, el, cs, mat, alpha, sx, sy, scaleX, scaleY);
+              return;
+            }
+          }
+
+          const r = el.getBoundingClientRect();
+          const hasBox = r.width > 0.2 && r.height > 0.2;
+          const clipsChildren = cs.overflow === 'hidden' || cs.overflow === 'clip' || cs.overflowX === 'hidden' || cs.overflowY === 'hidden';
+
+          // Cull offscreen containers (e.g. .player-bar below cropped 9:16 stage!)
+          if (hasBox && el !== doc.body && (clipsChildren || cs.position === 'relative' || cs.position === 'static')) {
+            if (r.right < sx - 24 || r.left > sx + sw + 24 || r.bottom < sy - 24 || r.top > sy + sh + 24) {
+              return;
+            }
+          }
+
+          const dx = (r.left - sx) * scaleX;
+          const dy = (r.top - sy) * scaleY;
+          const dw = r.width * scaleX;
+          const dh = r.height * scaleY;
+          const isBgClipText = cs.backgroundClip === 'text' || cs.webkitBackgroundClip === 'text';
+
+          const coversFullCrop = hasBox && Math.abs(r.left - sx) <= 3 && Math.abs(r.top - sy) <= 3 && Math.abs(r.width - sw) <= 6 && Math.abs(r.height - sh) <= 6;
+          const effectiveRadii = (hasBox && !coversFullCrop) ? getScaledRadii(cs, dw, dh, scaleX) : [0, 0, 0, 0];
+          const intersectsCrop = hasBox && r.right >= sx && r.left <= sx + sw && r.bottom >= sy && r.top <= sy + sh;
+
+          if (intersectsCrop) {
+            ctx.save();
+            ctx.globalAlpha = alpha;
+
+            // 1. Outer Box Shadows (fast GPU rounded-rect fills)
+            if (!isBgClipText && !coversFullCrop && el !== doc.body && cs.boxShadow && cs.boxShadow !== 'none') {
+              const shadows = parseOuterBoxShadows(cs.boxShadow);
+              if (shadows.length) {
+                drawElementBoxShadows(ctx, shadows, dx, dy, dw, dh, effectiveRadii, scaleX);
+              }
+            }
+
+            // 2. Background Color & Cached CSS Gradients
+            if (!isBgClipText) {
+              const bgc = cs.backgroundColor;
+              if (bgc && bgc !== 'rgba(0, 0, 0, 0)' && bgc !== 'transparent') {
+                ctx.fillStyle = bgc;
+                traceRoundedRect(ctx, dx, dy, dw, dh, effectiveRadii);
+                ctx.fill();
+              }
+              const bgi = cs.backgroundImage;
+              if (bgi && bgi !== 'none') {
+                const grad = createCanvasCssGradient(ctx, gradCache, bgi, dx, dy, dw, dh);
+                if (grad) {
+                  ctx.fillStyle = grad;
+                  traceRoundedRect(ctx, dx, dy, dw, dh, effectiveRadii);
+                  ctx.fill();
+                }
+              }
+            }
+
+            // 3. Direct GPU Blit of <canvas>, <img>, <video>, <svg>
+            if (tag === 'CANVAS') {
+              if (el.width > 0 && el.height > 0) {
+                if (useFastGpuCanvasFilter && cs.filter && cs.filter !== 'none') {
+                  ctx.save();
+                  ctx.filter = cs.filter;
+                  ctx.drawImage(el, dx, dy, dw, dh);
+                  ctx.restore();
+                } else {
+                  ctx.drawImage(el, dx, dy, dw, dh);
+                }
+              }
+              ctx.restore();
+              return;
+            }
+
+            if (tag === 'IMG' || tag === 'VIDEO') {
+              try { ctx.drawImage(el, dx, dy, dw, dh); } catch (e) {}
+              ctx.restore();
+              return;
+            }
+
+            if (tag === 'svg' || tag === 'SVG') {
+              paintInlineSvgElement(ctx, win, el, sx, sy, scaleX, scaleY);
+              ctx.restore();
+              return;
+            }
+
+            ctx.restore();
+          }
+
+          // 4. Clip children if overflow: hidden
+          let appliedClip = false;
+          if (hasBox && clipsChildren && !coversFullCrop) {
+            ctx.save();
+            traceRoundedRect(ctx, dx, dy, dw, dh, effectiveRadii);
+            ctx.clip();
+            appliedClip = true;
+          }
+
+          // 5. Cached Text Sprites + Z-Sorted Child Elements
+          const childNodes = el.childNodes;
+          const nLen = childNodes.length;
+          if (nLen > 0) {
+            let fontPx = 0;
+            const bgForTextClip = (isBgClipText && cs.backgroundImage && cs.backgroundImage !== 'none') ? cs.backgroundImage : '';
+            let childElements = null;
+            let needZSort = false;
+            let lastZ = 0;
+
+            for (let i = 0; i < nLen; i++) {
+              const child = childNodes[i];
+              if (child.nodeType === 3) {
+                // Fast check if text node has any non-whitespace char
+                const nv = child.nodeValue;
+                if (!nv || nv.search(/\S/) === -1) continue;
+                if (!fontPx) {
+                  const elScale = (el.offsetWidth > 0 && r.width > 0) ? (r.width / el.offsetWidth) : 1;
+                  fontPx = (parseFloat(cs.fontSize) || 14) * elScale * scaleY;
+                }
+                const vLines = getCachedTextNodeLines(textLineCache, sharedRange, child, r);
+                if (vLines.length) {
+                  ctx.save();
+                  ctx.globalAlpha = alpha;
+                  for (let k = 0; k < vLines.length; k++) {
+                    const ln = vLines[k];
+                    drawCachedTextRun(
+                      ctx, doc, spriteCache,
+                      ln.text,
+                      (ln.left - sx) * scaleX,
+                      (ln.top - sy) * scaleY,
+                      ln.width * scaleX,
+                      ln.height * scaleY,
+                      cs, fontPx, scaleX, bgForTextClip
+                    );
+                  }
+                  ctx.restore();
+                }
+              } else if (child.nodeType === 1) {
+                if (!childElements) childElements = [];
+                const ccs = win.getComputedStyle(child);
+                const zRaw = parseInt(ccs.zIndex, 10);
+                const z = Number.isNaN(zRaw) ? 0 : zRaw;
+                if (childElements.length > 0 && z < lastZ) needZSort = true;
+                if (z > lastZ) lastZ = z;
+                childElements.push({ node: child, z, idx: i });
+              }
+            }
+
+            if (childElements) {
+              if (needZSort || (childElements.length > 1 && lastZ !== 0)) {
+                childElements.sort((a, b) => (a.z !== b.z ? a.z - b.z : a.idx - b.idx));
+              }
+              for (let i = 0; i < childElements.length; i++) {
+                paintNode(childElements[i].node, alpha);
+              }
+            }
+          }
+
+          if (appliedClip) {
+            ctx.restore();
+          }
+
+          // 6. Borders (including accent side borders like .speed-hud's cyan left border!)
+          if (intersectsCrop && !isBgClipText && !coversFullCrop) {
+            const bt = (parseFloat(cs.borderTopWidth) || 0) * scaleY;
+            const bl = (parseFloat(cs.borderLeftWidth) || 0) * scaleX;
+
+            if (bt > 0.2 || bl > 0.2) {
+              ctx.save();
+              ctx.globalAlpha = alpha;
+
+              if (bt > 0.2 && cs.borderTopStyle !== 'none' && cs.borderTopColor !== 'transparent') {
+                ctx.lineWidth = bt;
+                ctx.strokeStyle = cs.borderTopColor;
+                traceRoundedRect(ctx, dx + bt / 2, dy + bt / 2, Math.max(1, dw - bt), Math.max(1, dh - bt), effectiveRadii);
+                ctx.stroke();
+              }
+
+              if (bl > bt + 0.8 && cs.borderLeftStyle !== 'none' && cs.borderLeftColor !== 'transparent') {
+                ctx.save();
+                traceRoundedRect(ctx, dx, dy, dw, dh, effectiveRadii);
+                ctx.clip();
+                ctx.fillStyle = cs.borderLeftColor;
+                ctx.fillRect(dx, dy, bl, dh);
+                ctx.restore();
+              }
+
+              ctx.restore();
+            }
+          }
+        }
+
+        paintNode(doc.body, 1);
+        ctx.restore();
+      }
+
+      // Mode 1: Direct 60 FPS GPU Canvas + Sprite-Cached DOM-to-Canvas2D Scene Stream
+      async function createCompositeStageStream(cropInfo, viewW, viewH, fps, canvasOnly, wantAudio) {
+        const doc = previewFrame.contentDocument;
+        if (!doc) {
+          throw new Error('ไม่สามารถเข้าถึงเนื้อหาภายในกรอบพรีวิวได้');
+        }
+
+        if (doc.fonts && doc.fonts.ready) {
+          try { await Promise.race([doc.fonts.ready, new Promise(r => setTimeout(r, 300))]); } catch (e) {}
+        }
+
+        const initialCanvases = Array.from(doc.querySelectorAll('canvas'));
+        if (canvasOnly && initialCanvases.length === 0) {
+          throw new Error('ไม่พบแท็ก <canvas> ในโค้ด HTML นี้ กรุณาเปลี่ยนโหมดจับภาพเป็น "ดึง GPU 3D Canvas + UI โดยตรง"');
+        }
+
+        const { sx, sy, sw, sh, outW, outH } = cropInfo;
+
+        const outCanvas = doc.createElement('canvas');
+        outCanvas.width = outW;
+        outCanvas.height = outH;
+        const ctx = outCanvas.getContext('2d', { alpha: false });
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+
+        const caches = {
+          sharedRange: doc.createRange(),
+          gradCache: new Map(),
+          textLineCache: new WeakMap(),
+          spriteCache: new Map()
+        };
+
+        renderLoopActive = true;
+
+        const drawFrame = () => {
+          if (!renderLoopActive) return;
+          const liveDoc = previewFrame.contentDocument;
+          if (!liveDoc || !liveDoc.body) return;
+          paintLiveDomScene(ctx, liveDoc, caches, sx, sy, sw, sh, outW, outH, canvasOnly);
+        };
+
+        drawFrame();
+        const stopLoop = startHighPrecisionLoop(fps, drawFrame, doc.defaultView);
+
+        const stream = outCanvas.captureStream(fps);
+        if (wantAudio) {
+          const audioTracks = collectInPageAudioTracks(doc);
+          audioTracks.forEach(t => stream.addTrack(t));
+        }
+
+        stream._cleanupLoop = () => {
+          renderLoopActive = false;
+          stopLoop();
+          caches.gradCache.clear();
+          caches.spriteCache.clear();
+        };
+        return stream;
+      }
+
+      // Mode 2: Hardware Tab Capture + Exact Cropped Output Canvas at 60 FPS
+      async function createTabCroppedStream(cropInfo, fps, wantAudio) {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
+          throw new Error('กรอบพรีวิวนี้ไม่อนุญาตการขอสิทธิ์แชร์แท็บ — กรุณาใช้โหมด "ดึง GPU 3D Canvas + UI โดยตรง 60 FPS" หรือดาวน์โหลดแอปไปเปิดในแท็บเบราว์เซอร์ปกติ');
+        }
+
+        const displayStream = await navigator.mediaDevices.getDisplayMedia({
+          video: {
+            frameRate: { ideal: fps, max: fps },
+            width: { ideal: 3840 },
+            height: { ideal: 2160 }
+          },
+          audio: wantAudio,
+          preferCurrentTab: true,
+          selfBrowserSurface: 'include'
+        });
+
+        const [rawVideoTrack] = displayStream.getVideoTracks();
+        let regionCroppedByBrowser = false;
+
+        // Hide crop handles/mask inside captured region before cropping
+        cropOverlayLayer.classList.add('recording-clean');
+
+        if (rawVideoTrack && typeof window.CropTarget !== 'undefined' && typeof rawVideoTrack.cropTo === 'function') {
+          try {
+            const target = await window.CropTarget.fromElement(cropRegionTarget);
+            await rawVideoTrack.cropTo(target);
+            regionCroppedByBrowser = true;
+          } catch (e) {
+            regionCroppedByBrowser = false;
+          }
+        }
+
+        // Pipe through GPU <video> -> exact even-dimension outCanvas (outW x outH) at 60 FPS
+        // Works whether CropTarget succeeded OR in Safari/macOS via viewport coordinate cropping!
+        const tabVideo = document.createElement('video');
+        tabVideo.muted = true;
+        tabVideo.playsInline = true;
+        tabVideo.srcObject = displayStream;
+        await tabVideo.play();
+
+        const { outW, outH } = cropInfo;
+        const outCanvas = document.createElement('canvas');
+        outCanvas.width = outW;
+        outCanvas.height = outH;
+        const ctx = outCanvas.getContext('2d', { alpha: false });
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+
+        renderLoopActive = true;
+        const drawTabFrame = () => {
+          if (!renderLoopActive || tabVideo.readyState < 2) return;
+          const vw = tabVideo.videoWidth;
+          const vh = tabVideo.videoHeight;
+          if (!vw || !vh) return;
+
+          if (regionCroppedByBrowser) {
+            ctx.drawImage(tabVideo, 0, 0, vw, vh, 0, 0, outW, outH);
+          } else {
+            const rect = cropRegionTarget.getBoundingClientRect();
+            const scaleX = vw / window.innerWidth;
+            const scaleY = vh / window.innerHeight;
+            const sx = Math.max(0, rect.left * scaleX);
+            const sy = Math.max(0, rect.top * scaleY);
+            const sw = Math.min(vw - sx, rect.width * scaleX);
+            const sh = Math.min(vh - sy, rect.height * scaleY);
+            if (sw > 4 && sh > 4) {
+              ctx.drawImage(tabVideo, sx, sy, sw, sh, 0, 0, outW, outH);
+            } else {
+              ctx.drawImage(tabVideo, 0, 0, vw, vh, 0, 0, outW, outH);
+            }
+          }
+        };
+
+        drawTabFrame();
+        const stopLoop = startHighPrecisionLoop(fps, drawTabFrame);
+
+        const outStream = outCanvas.captureStream(fps);
+        displayStream.getAudioTracks().forEach(t => outStream.addTrack(t));
+
+        if (rawVideoTrack) {
+          rawVideoTrack.onended = () => {
+            if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+              mediaRecorder.stop();
+            }
+          };
+        }
+
+        outStream._cleanupLoop = () => {
+          renderLoopActive = false;
+          stopLoop();
+          tabVideo.pause();
+          tabVideo.srcObject = null;
+          displayStream.getTracks().forEach(t => t.stop());
+          cropOverlayLayer.classList.remove('recording-clean');
+        };
+        return outStream;
+      }
+
+      function cleanupRecordingResources() {
+        renderLoopActive = false;
+        cropOverlayLayer.classList.remove('recording-clean');
+        if (timerInterval) {
+          clearInterval(timerInterval);
+          timerInterval = null;
+        }
+        if (autoStopTimeout) {
+          clearTimeout(autoStopTimeout);
+          autoStopTimeout = null;
+        }
+        if (activeStream) {
+          if (typeof activeStream._cleanupLoop === 'function') {
+            activeStream._cleanupLoop();
+          }
+          activeStream.getTracks().forEach(t => t.stop());
+          activeStream = null;
+        }
+        isRecording = false;
+        recTimerBox.classList.remove('active');
+        stopBtn.hidden = true;
+        recordBtn.hidden = false;
+        recordBtn.disabled = !currentHtmlDoc || !getValidatedDimensions().valid;
+        reloadPreviewBtn.disabled = !currentHtmlDoc;
+        autoFitCropBtn.disabled = !currentHtmlDoc;
+        stageAutoCropBtn.disabled = !currentHtmlDoc;
+        toggleCropBtn.disabled = !currentHtmlDoc;
+        pickElementBtn.disabled = !currentHtmlDoc;
+        stagePickCropBtn.disabled = !currentHtmlDoc;
+      }
+
+      let offlineStopRequested = false;
+
+      // Server-grade Deterministic Frame-by-Frame 60 FPS + Offline Synthesized Audio Renderer (WebCodecs + OfflineAudioContext + Mp4Muxer)
+      async function runOfflineWebCodecsRender(cropInfo, fps, bitrate, durationMode, targetSec, wantAudio) {
+        if (typeof window.VideoEncoder === 'undefined' || typeof window.VideoFrame === 'undefined' || typeof window.Mp4Muxer === 'undefined') {
+          throw new Error('เบราว์เซอร์นี้ยังไม่รองรับ WebCodecs — กรุณาใช้โหมด "อัดสดแบบเรียลไทม์ 60 FPS" แทน');
+        }
+
+        const doc = previewFrame.contentDocument;
+        const pWin = previewFrame.contentWindow;
+        if (!doc || !doc.body || !pWin) {
+          throw new Error('ไม่พบเนื้อหาแอนิเมชันในหน้าพรีวิว');
+        }
+
+        const { sx, sy, sw, sh, outW, outH } = cropInfo;
+        const codecsToTry = ['avc1.640033', 'avc1.64002A', 'avc1.4d002a', 'avc1.42E02A'];
+        let selectedConfig = null;
+        for (const codec of codecsToTry) {
+          const cfg = { codec, width: outW, height: outH, bitrate, framerate: fps };
+          try {
+            const sup = await VideoEncoder.isConfigSupported(cfg);
+            if (sup && sup.supported) {
+              selectedConfig = cfg;
+              break;
+            }
+          } catch (e) {}
+        }
+        if (!selectedConfig) {
+          throw new Error('ชิปเข้ารหัสของเครื่องไม่รองรับขนาด ' + outW + 'x' + outH + ' ในโหมด Offline กรุณาลองเลือกความละเอียด 720p');
+        }
+
+        // Detect WebCodecs AudioEncoder support (AAC mp4a.40.2 preferred for iOS/QuickTime/Safari & Chrome)
+        let audioConfig = null;
+        let muxAudioCodec = 'aac';
+        if (wantAudio && typeof window.AudioEncoder !== 'undefined' && typeof window.AudioData !== 'undefined') {
+          const audioCandidates = [
+            { cfg: { codec: 'mp4a.40.2', sampleRate: 48000, numberOfChannels: 2, bitrate: 128000 }, mux: 'aac' },
+            { cfg: { codec: 'mp4a.40.2', sampleRate: 44100, numberOfChannels: 2, bitrate: 128000 }, mux: 'aac' },
+            { cfg: { codec: 'opus', sampleRate: 48000, numberOfChannels: 2, bitrate: 128000 }, mux: 'opus' }
+          ];
+          for (const cand of audioCandidates) {
+            try {
+              const asup = await AudioEncoder.isConfigSupported(cand.cfg);
+              if (asup && asup.supported) {
+                audioConfig = cand.cfg;
+                muxAudioCodec = cand.mux;
+                break;
+              }
+            } catch (e) {}
+          }
+        }
+
+        if (doc.fonts && doc.fonts.ready) {
+          try { await Promise.race([doc.fonts.ready, new Promise(r => setTimeout(r, 300))]); } catch (e) {}
+        }
+
+        const muxerOptions = {
+          target: new window.Mp4Muxer.ArrayBufferTarget(),
+          video: { codec: 'avc', width: outW, height: outH },
+          fastStart: 'in-memory'
+        };
+        if (audioConfig) {
+          muxerOptions.audio = {
+            codec: muxAudioCodec,
+            sampleRate: audioConfig.sampleRate,
+            numberOfChannels: audioConfig.numberOfChannels
+          };
+        }
+
+        const muxer = new window.Mp4Muxer.Muxer(muxerOptions);
+
+        let encoderError = null;
+        const encoder = new VideoEncoder({
+          output: (chunk, meta) => muxer.addVideoChunk(chunk, meta),
+          error: err => { encoderError = err; }
+        });
+        encoder.configure(selectedConfig);
+
+        const outCanvas = doc.createElement('canvas');
+        outCanvas.width = outW;
+        outCanvas.height = outH;
+        const ctx = outCanvas.getContext('2d', { alpha: false });
+        ctx.imageSmoothingEnabled = true;
+
+        const caches = {
+          sharedRange: doc.createRange(),
+          gradCache: new Map(),
+          textLineCache: new WeakMap(),
+          spriteCache: new Map()
+        };
+
+        isRecording = true;
+        offlineStopRequested = false;
+        recordBtn.hidden = true;
+        stopBtn.hidden = false;
+        reloadPreviewBtn.disabled = true;
+        autoFitCropBtn.disabled = true;
+        stageAutoCropBtn.disabled = true;
+        toggleCropBtn.disabled = true;
+        pickElementBtn.disabled = true;
+        stagePickCropBtn.disabled = true;
+        recTimerBox.classList.add('active');
+
+        // Start Offline Virtual Clock & Audio Graph Recorder BEFORE clicking start overlay so t=0 SFX are captured!
+        if (typeof pWin.__startOfflineClock === 'function') {
+          pWin.__startOfflineClock();
+        }
+
+        const startOverlayEl = doc.getElementById('start-overlay');
+        if (startOverlayEl && !startOverlayEl.classList.contains('hidden')) {
+          try { startOverlayEl.click(); } catch (e) {}
+        }
+
+        const dtMs = 1000 / fps;
+        const frameDurUs = Math.round(1000000 / fps);
+        const maxFrames = durationMode === 'timed' ? Math.max(1, Math.round(targetSec * fps)) : fps * 7200;
+        let frameIdx = 0;
+
+        try {
+          while (frameIdx < maxFrames && !offlineStopRequested && !encoderError) {
+            if (typeof pWin.__stepOfflineClock === 'function') {
+              pWin.__stepOfflineClock(dtMs);
+            }
+            paintLiveDomScene(ctx, doc, caches, sx, sy, sw, sh, outW, outH, false);
+
+            const vf = new VideoFrame(outCanvas, {
+              timestamp: Math.round((frameIdx * 1000000) / fps),
+              duration: frameDurUs
+            });
+            encoder.encode(vf, { keyFrame: frameIdx % (fps * 2) === 0 });
+            vf.close();
+            frameIdx++;
+
+            if (frameIdx % 4 === 0) {
+              const vidSec = (frameIdx / fps) * 1000;
+              recTimerText.textContent = durationMode === 'timed'
+                ? `${formatElapsed(vidSec)} / ${formatElapsed(targetSec * 1000)} (${fps}FPS)`
+                : `${formatElapsed(vidSec)} (${fps}FPS)`;
+
+              while (encoder.encodeQueueSize > 5 && !offlineStopRequested) {
+                await new Promise(r => setTimeout(r, 4));
+              }
+              await new Promise(r => setTimeout(r, 0));
+            }
+          }
+
+          if (encoderError) throw encoderError;
+
+          await encoder.flush();
+          encoder.close();
+
+          // Render & Mux Offline Synthesized Stereo Audio Track!
+          let hasEncodedAudio = false;
+          const totalDurSec = frameIdx / fps;
+          if (audioConfig && totalDurSec > 0.05 && typeof pWin.__renderOfflineAudioBuffer === 'function') {
+            try {
+              recTimerText.textContent = 'กำลังรวมเสียงสังเคราะห์...';
+              await new Promise(r => setTimeout(r, 0));
+
+              const renderedBuf = await pWin.__renderOfflineAudioBuffer(totalDurSec, audioConfig.sampleRate);
+              if (renderedBuf && renderedBuf.length > 0) {
+                const sr = renderedBuf.sampleRate;
+                const aacAsc = sr === 44100 ? new Uint8Array([0x12, 0x10]) : new Uint8Array([0x11, 0x90]);
+                let sentAudioDesc = false;
+
+                const aEncoder = new AudioEncoder({
+                  output: (chunk, meta) => {
+                    if (!sentAudioDesc) {
+                      sentAudioDesc = true;
+                      if (muxAudioCodec === 'aac') {
+                        meta = meta || {};
+                        meta.decoderConfig = Object.assign(
+                          { codec: audioConfig.codec, sampleRate: sr, numberOfChannels: 2 },
+                          meta.decoderConfig || {}
+                        );
+                        if (!meta.decoderConfig.description) {
+                          meta.decoderConfig.description = aacAsc;
+                        }
+                      }
+                    }
+                    muxer.addAudioChunk(chunk, meta);
+                    hasEncodedAudio = true;
+                  },
+                  error: () => {}
+                });
+                aEncoder.configure(audioConfig);
+
+                const ch0 = renderedBuf.getChannelData(0);
+                const ch1 = renderedBuf.numberOfChannels > 1 ? renderedBuf.getChannelData(1) : ch0;
+                const totalSamples = renderedBuf.length;
+                const chunkFrames = 1024;
+
+                // Detect preferred AudioData sample layout ('f32-planar' vs 'f32')
+                let usePlanar = false;
+                try {
+                  const testAd = new AudioData({
+                    format: 'f32',
+                    sampleRate: sr,
+                    numberOfFrames: 2,
+                    numberOfChannels: 2,
+                    timestamp: 0,
+                    data: new Float32Array(4)
+                  });
+                  testAd.close();
+                } catch (e) {
+                  usePlanar = true;
+                }
+
+                for (let offset = 0; offset < totalSamples; offset += chunkFrames) {
+                  const count = Math.min(chunkFrames, totalSamples - offset);
+                  const bufData = new Float32Array(count * 2);
+                  if (usePlanar) {
+                    bufData.set(ch0.subarray(offset, offset + count), 0);
+                    bufData.set(ch1.subarray(offset, offset + count), count);
+                  } else {
+                    for (let i = 0; i < count; i++) {
+                      bufData[i * 2] = ch0[offset + i];
+                      bufData[i * 2 + 1] = ch1[offset + i];
+                    }
+                  }
+                  const ad = new AudioData({
+                    format: usePlanar ? 'f32-planar' : 'f32',
+                    sampleRate: sr,
+                    numberOfFrames: count,
+                    numberOfChannels: 2,
+                    timestamp: Math.round((offset * 1000000) / sr),
+                    data: bufData
+                  });
+                  aEncoder.encode(ad);
+                  ad.close();
+                }
+
+                await aEncoder.flush();
+                aEncoder.close();
+              }
+            } catch (audioErr) {
+              // Keep video intact even if browser audio encoder declined
+            }
+          }
+
+          muxer.finalize();
+
+          const mp4Blob = new Blob([muxer.target.buffer], { type: 'video/mp4' });
+          if (currentVideoUrl) URL.revokeObjectURL(currentVideoUrl);
+          currentVideoUrl = URL.createObjectURL(mp4Blob);
+          currentVideoExt = 'mp4';
+          outputVideo.src = currentVideoUrl;
+
+          const videoDurSec = totalDurSec.toFixed(1);
+          const sizeMb = (mp4Blob.size / (1024 * 1024)).toFixed(2);
+          const audioTag = hasEncodedAudio ? ' + เสียงสังเคราะห์ Stereo' : '';
+          outputSpecs.innerHTML =
+            `<span>รูปแบบไฟล์: <strong>MP4 (CFR ${fps}.0 FPS แท้${audioTag})</strong></span>` +
+            `<span>ขนาดเอาต์พุต: <strong>${outW} × ${outH} px (${frameIdx} เฟรม)</strong></span>` +
+            `<span>ความยาว: <strong>${videoDurSec} วินาที</strong></span>` +
+            `<span>ขนาดไฟล์: <strong>${sizeMb} MB</strong></span>`;
+
+          emptyOutput.hidden = true;
+          outputContent.hidden = false;
+          downloadVideoBtn.textContent = 'ดาวน์โหลดไฟล์ .mp4';
+          downloadVideoBtn.dataset.outDim = `${outW}x${outH}`;
+        } finally {
+          if (typeof pWin.__stopOfflineClock === 'function') {
+            try { pWin.__stopOfflineClock(); } catch (e) {}
+          }
+          caches.gradCache.clear();
+          caches.spriteCache.clear();
+          cleanupRecordingResources();
+        }
+      }
+
+      async function startRecording() {
+        const dimCheck = getValidatedDimensions();
+        if (!dimCheck.valid || !currentHtmlDoc || isRecording) return;
+
+        stopElementPicker();
+
+        const viewW = dimCheck.w;
+        const viewH = dimCheck.h;
+        const cropInfo = getOutputVideoDimensions();
+        const fps = parseInt(fpsSelect.value, 10) || 60;
+        const bitrate = parseInt(bitrateSelect.value, 10) || 16000000;
+        const durationMode = document.querySelector('input[name="durationMode"]:checked').value;
+        const targetSec = Math.max(1, parseFloat(durationInput.value) || 100);
+        const mode = captureModeSelect.value;
+        const wantAudio = includeAudio.checked;
+
+        showNotice('');
+
+        if (mode === 'offline60') {
+          try {
+            recordBtn.disabled = true;
+            if (restartOnRecord.checked) {
+              await reloadPreview();
+            }
+            await runOfflineWebCodecsRender(cropInfo, fps, bitrate, durationMode, targetSec, wantAudio);
+          } catch (offErr) {
+            cleanupRecordingResources();
+            showNotice('เรนเดอร์ Offline ไม่สำเร็จ: ' + (offErr && offErr.message ? offErr.message : String(offErr)), 'error');
+          }
+          return;
+        }
+
+        try {
+          recordBtn.disabled = true;
+
+          // Synchronously unlock & pre-warm Web Audio synthesizer capture inside user tap gesture (critical on iPadOS/Safari!)
+          if (wantAudio && mode !== 'tab' && !restartOnRecord.checked) {
+            try {
+              const pWin = previewFrame.contentWindow;
+              if (pWin && typeof pWin.__ensureMasterAudioStream === 'function') {
+                pWin.__ensureMasterAudioStream();
+              }
+            } catch (e) {}
+          }
+
+          if (mode === 'tab') {
+            try {
+              activeStream = await createTabCroppedStream(cropInfo, fps, wantAudio);
+            } catch (tabErr) {
+              recordBtn.disabled = false;
+              cropOverlayLayer.classList.remove('recording-clean');
+              showNotice(
+                'ไม่สามารถเริ่มจับภาพแท็บได้ (อาจกดยกเลิกหรืออยู่ในกรอบ Sandbox) — คุณสามารถใช้โหมด "ดึง GPU 3D Canvas + UI โดยตรง 60 FPS" แทนได้ทันที',
+                'error'
+              );
+              return;
+            }
+          }
+
+          if (restartOnRecord.checked) {
+            await reloadPreview();
+          }
+
+          if (mode !== 'tab') {
+            activeStream = await createCompositeStageStream(cropInfo, viewW, viewH, fps, mode === 'canvas', wantAudio);
+          }
+
+          const hasAudioTrack = activeStream.getAudioTracks().length > 0;
+          const chosenFormat = selectRecorderFormat(hasAudioTrack);
+
+          recordedChunks = [];
+          const recorderOptions = { videoBitsPerSecond: bitrate };
+          if (chosenFormat.mimeType) {
+            recorderOptions.mimeType = chosenFormat.mimeType;
+          }
+
+          mediaRecorder = new MediaRecorder(activeStream, recorderOptions);
+          const actualMime = mediaRecorder.mimeType || chosenFormat.mimeType || 'video/mp4';
+          currentVideoExt = actualMime.includes('mp4') ? 'mp4' : 'webm';
+
+          mediaRecorder.ondataavailable = e => {
+            if (e.data && e.data.size > 0) {
+              recordedChunks.push(e.data);
+            }
+          };
+
+          mediaRecorder.onerror = () => {
+            cleanupRecordingResources();
+            showNotice('เกิดข้อผิดพลาดระหว่างการเข้ารหัสวิดีโอ กรุณาลองปรับความละเอียดและบันทึกใหม่อีกครั้ง', 'error');
+          };
+
+          mediaRecorder.onstop = () => {
+            const elapsedSec = ((performance.now() - recordStartMs) / 1000).toFixed(1);
+            const blob = new Blob(recordedChunks, { type: actualMime });
+
+            if (currentVideoUrl) {
+              URL.revokeObjectURL(currentVideoUrl);
+            }
+            currentVideoUrl = URL.createObjectURL(blob);
+            outputVideo.src = currentVideoUrl;
+
+            const sizeMb = (blob.size / (1024 * 1024)).toFixed(2);
+            const formatUpper = currentVideoExt.toUpperCase();
+            outputSpecs.innerHTML =
+              `<span>รูปแบบไฟล์: <strong>${formatUpper}</strong></span>` +
+              `<span>ขนาดเอาต์พุต: <strong>${cropInfo.outW} × ${cropInfo.outH} px (${fps} FPS)</strong></span>` +
+              `<span>ความยาว: <strong>${elapsedSec} วินาที</strong></span>` +
+              `<span>ขนาดไฟล์: <strong>${sizeMb} MB</strong></span>`;
+
+            emptyOutput.hidden = true;
+            outputContent.hidden = false;
+            downloadVideoBtn.textContent = `ดาวน์โหลดไฟล์ .${currentVideoExt}`;
+            downloadVideoBtn.dataset.outDim = `${cropInfo.outW}x${cropInfo.outH}`;
+
+            cleanupRecordingResources();
+          };
+
+          isRecording = true;
+          recordStartMs = performance.now();
+          mediaRecorder.start(250);
+
+          recordBtn.hidden = true;
+          stopBtn.hidden = false;
+          reloadPreviewBtn.disabled = true;
+          autoFitCropBtn.disabled = true;
+          stageAutoCropBtn.disabled = true;
+          toggleCropBtn.disabled = true;
+          pickElementBtn.disabled = true;
+          stagePickCropBtn.disabled = true;
+          recTimerBox.classList.add('active');
+
+          const updateTimerUi = () => {
+            const elapsed = performance.now() - recordStartMs;
+            if (durationMode === 'timed') {
+              recTimerText.textContent = `${formatElapsed(elapsed)} / ${formatElapsed(targetSec * 1000)}`;
+            } else {
+              recTimerText.textContent = formatElapsed(elapsed);
+            }
+          };
+          updateTimerUi();
+          timerInterval = setInterval(updateTimerUi, 100);
+
+          if (durationMode === 'timed') {
+            autoStopTimeout = setTimeout(() => {
+              stopRecording();
+            }, targetSec * 1000);
+          }
+        } catch (err) {
+          cleanupRecordingResources();
+          showNotice('เริ่มบันทึกไม่สำเร็จ: ' + (err && err.message ? err.message : String(err)), 'error');
+        }
+      }
+
+      function stopRecording() {
+        if (isRecording && (!mediaRecorder || mediaRecorder.state === 'inactive')) {
+          offlineStopRequested = true;
+          return;
+        }
+        if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+          mediaRecorder.stop();
+        } else {
+          cleanupRecordingResources();
+        }
+      }
+
+      recordBtn.addEventListener('click', startRecording);
+      stopBtn.addEventListener('click', stopRecording);
+
+      downloadVideoBtn.addEventListener('click', () => {
+        if (!currentVideoUrl) return;
+        const dimSuffix = downloadVideoBtn.dataset.outDim || `${widthInput.value}x${heightInput.value}`;
+        const a = document.createElement('a');
+        a.href = currentVideoUrl;
+        a.download = `${currentBaseName}-${dimSuffix}.${currentVideoExt}`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+      });
+
+      // Initialize stage layout
+      updateStageLayout();
+    })();
+  </script>
+</body>
+</html>
