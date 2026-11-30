@@ -1,4 +1,4 @@
-<<!doctype html>
+<!doctype html>
 <html lang="th">
 <head>
   <meta charset="utf-8">
@@ -2608,8 +2608,6 @@
                 const pKeys = Object.keys(rec.params);
                 for (let k = 0; k < pKeys.length; k++) {
                   const pName = pKeys[k];
-                  const realP = rec.realNode[pName];
-                  if (realP) rec.params[pName].initVal = realP.value;
                   rec.params[pName].events = [];
                 }
               }
@@ -4764,6 +4762,37 @@
         return cachedMediabunnyPromise;
       }
 
+      // Convert an iframe-realm AudioBuffer into a parent-window AudioBuffer so instanceof AudioBuffer succeeds in Mediabunny
+      function toParentRealmAudioBuffer(srcBuf, fallbackDurSec) {
+        const sr = (srcBuf && srcBuf.sampleRate) || 48000;
+        const srcChannels = (srcBuf && srcBuf.numberOfChannels) || 2;
+        const len = (srcBuf && srcBuf.length > 0)
+          ? srcBuf.length
+          : Math.max(1024, Math.ceil(Math.max(0.05, fallbackDurSec) * sr));
+
+        let parentBuf = null;
+        if (typeof window.AudioBuffer === 'function') {
+          try {
+            parentBuf = new window.AudioBuffer({ length: len, numberOfChannels: 2, sampleRate: sr });
+          } catch (e) {
+            parentBuf = null;
+          }
+        }
+        if (!parentBuf) {
+          const OffCtor = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+          const tmpCtx = new OffCtor(2, len, sr);
+          parentBuf = tmpCtx.createBuffer(2, len, sr);
+        }
+
+        if (srcBuf && srcBuf.length > 0) {
+          const ch0 = srcBuf.getChannelData(0);
+          const ch1 = srcChannels > 1 ? srcBuf.getChannelData(1) : ch0;
+          parentBuf.getChannelData(0).set(ch0);
+          parentBuf.getChannelData(1).set(ch1);
+        }
+        return parentBuf;
+      }
+
       // Server-Grade 60.0 FPS Video + FFmpeg WASM AAC-LC Stereo Audio Renderer (works 100% on Safari/iPadOS & Chrome!)
       async function runOfflineWebCodecsRender(cropInfo, fps, bitrate, durationMode, targetSec, wantAudio) {
         if (typeof window.VideoEncoder === 'undefined' || typeof window.VideoFrame === 'undefined') {
@@ -4785,7 +4814,8 @@
           try { await Promise.race([doc.fonts.ready, new Promise(r => setTimeout(r, 300))]); } catch (e) {}
         }
 
-        const outCanvas = doc.createElement('canvas');
+        // Must be created in parent window realm (`document.createElement`) so `outCanvas instanceof HTMLCanvasElement` is true!
+        const outCanvas = document.createElement('canvas');
         outCanvas.width = outW;
         outCanvas.height = outH;
         const ctx = outCanvas.getContext('2d', { alpha: false });
@@ -4889,22 +4919,17 @@
               ).catch(() => null);
             }
 
-            if (!renderedBuf || renderedBuf.length === 0) {
-              const OffCtor = window.OfflineAudioContext || window.webkitOfflineAudioContext;
-              const silCtx = new OffCtor(2, Math.max(1024, Math.ceil(totalDurSec * 48000)), 48000);
-              renderedBuf = await silCtx.startRendering();
-            } else {
-              const ch0 = renderedBuf.getChannelData(0);
-              let peak = 0;
-              const stride = Math.max(1, Math.floor(ch0.length / 4000));
-              for (let i = 0; i < ch0.length; i += stride) {
-                const a = Math.abs(ch0[i]);
-                if (a > peak) peak = a;
-              }
-              hasAudioSignal = peak > 0.0002;
+            const parentAudioBuf = toParentRealmAudioBuffer(renderedBuf, totalDurSec);
+            const ch0 = parentAudioBuf.getChannelData(0);
+            let peak = 0;
+            const stride = Math.max(1, Math.floor(ch0.length / 4000));
+            for (let i = 0; i < ch0.length; i += stride) {
+              const a = Math.abs(ch0[i]);
+              if (a > peak) peak = a;
             }
+            hasAudioSignal = peak > 0.0002;
 
-            await audioSource.add(renderedBuf);
+            await audioSource.add(parentAudioBuf);
             audioSource.close();
           }
 
@@ -4973,6 +4998,7 @@
             }
             await runOfflineWebCodecsRender(cropInfo, fps, bitrate, durationMode, targetSec, wantAudio);
           } catch (offErr) {
+            recTimerText.textContent = '00:00.0';
             cleanupRecordingResources();
             showNotice('เรนเดอร์ Offline ไม่สำเร็จ: ' + (offErr && offErr.message ? offErr.message : String(offErr)), 'error');
           }
