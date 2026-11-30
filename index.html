@@ -1153,13 +1153,13 @@
           <div class="field">
             <label class="label" for="captureModeSelect">โหมดเรนเดอร์และจับภาพ 60 FPS</label>
             <select id="captureModeSelect" class="select">
-              <option value="offline60" selected>เรนเดอร์ทีละเฟรม 60 FPS แท้ 100% + เสียงสังเคราะห์ (ประมวลผลแบบ Server)</option>
-              <option value="composite">อัดสดแบบเรียลไทม์ 60 FPS (ภาพ 3D + UI + เสียงสังเคราะห์)</option>
+              <option value="offline60" selected>ประมวลผล 2 คลิปพร้อมกัน: ภาพ 60 FPS (Server) + อัดเสียงสดจากเครื่องแล้วรวมกัน</option>
+              <option value="composite">อัดสดคลิปเดียวแบบเรียลไทม์ (ภาพ 3D + UI + เสียงสังเคราะห์)</option>
               <option value="tab">จับภาพแท็บเบราว์เซอร์จริง 60 FPS (สำหรับคอมพิวเตอร์ Chrome / Edge)</option>
               <option value="canvas">ดึงเฉพาะเลเยอร์ &lt;canvas&gt; / WebGL ล้วน (ไม่รวมป้าย HTML)</option>
             </select>
             <p class="helper-note" id="captureModeHint">
-              ประมวลผลทีละเฟรมด้วย WebCodecs + OfflineAudioContext การันตีภาพลื่น 60.0 FPS แท้พร้อมเอฟเฟกต์เสียงสังเคราะห์ครบทุกจังหวะ
+              รัน 2 ระบบคู่ขนานพร้อมกัน — อัดเสียงสังเคราะห์สดจากเครื่องควบคู่กับเรนเดอร์ภาพทีละเฟรม 60.0 FPS แท้ แล้วรวมเป็นไฟล์ .mp4 เดียวทันทีที่กดหยุด
             </p>
           </div>
 
@@ -2113,20 +2113,39 @@
       captureModeSelect.addEventListener('change', () => {
         const mode = captureModeSelect.value;
         if (mode === 'offline60') {
-          captureModeHint.textContent = 'ประมวลผลทีละเฟรมด้วย WebCodecs + OfflineAudioContext การันตีภาพลื่น 60.0 FPS แท้พร้อมเอฟเฟกต์เสียงสังเคราะห์ครบทุกจังหวะ';
+          captureModeHint.textContent = 'รัน 2 ระบบคู่ขนานพร้อมกัน — อัดเสียงสังเคราะห์สดจากเครื่องควบคู่กับเรนเดอร์ภาพทีละเฟรม 60.0 FPS แท้ แล้วรวมเป็นไฟล์ .mp4 เดียวทันทีที่กดหยุด';
         } else if (mode === 'tab') {
           captureModeHint.textContent = 'จับภาพจาก GPU ของแท็บเบราว์เซอร์โดยตรงที่ 60 FPS พร้อมครอบตัดเฉพาะกรอบครอปและบันทึกเสียงแท็บครบ 100% (ใช้งานเมื่อเปิดไฟล์แอปในเบราว์เซอร์)';
         } else if (mode === 'canvas') {
           captureModeHint.textContent = 'ดึงสตรีมจากแท็ก <canvas> (Three.js / WebGL / 2D) ล้วนที่ 60 FPS โดยไม่รวมป้าย HTML รอบนอก';
         } else {
-          captureModeHint.textContent = 'อัดสดแบบเรียลไทม์ 60 FPS พร้อมดึงภาพ 3D + UI + เสียงสังเคราะห์ทันที';
+          captureModeHint.textContent = 'อัดสดคลิปเดียวแบบเรียลไทม์ พร้อมดึงภาพ 3D + UI + เสียงสังเคราะห์ทันที';
         }
       });
 
-      // Safely inject WebGL preserveDrawingBuffer + Offline Virtual Clock + Fast Coalesced OfflineAudioContext Synthesizer Recorder
+      // Safely inject WebGL preserveDrawingBuffer + Dual Live Audio Worker Bridge + Offline Virtual Clock
       function instrumentHtmlForPreview(rawHtml) {
         const helperScript = `<script>(function(){
           try {
+            // Fast lightweight branch when running inside the parallel live-audio recorder iframe!
+            if (window.name === '__dual_live_audio_worker__') {
+              try {
+                Object.defineProperty(window, 'devicePixelRatio', { get: function() { return 0.25; }, configurable: true });
+              } catch (e) {}
+              if (window.parent && window.parent.__dualLiveAudioCtx) {
+                const SharedParentCtx = function() {
+                  const pCtx = window.parent.__dualLiveAudioCtx;
+                  if (pCtx && pCtx.state === 'suspended') {
+                    pCtx.resume().catch(function(){});
+                  }
+                  return pCtx;
+                };
+                if (window.AudioContext) window.AudioContext = SharedParentCtx;
+                if (window.webkitAudioContext) window.webkitAudioContext = SharedParentCtx;
+              }
+              return;
+            }
+
             const origGetContext = HTMLCanvasElement.prototype.getContext;
             HTMLCanvasElement.prototype.getContext = function(type, attrs) {
               if (type === 'webgl' || type === 'webgl2' || type === 'experimental-webgl') {
@@ -4173,6 +4192,40 @@
         const u8 = new Uint8Array(arrayBuffer);
         const dv = new DataView(arrayBuffer);
         const totalLen = u8.length;
+        if (totalLen < 16) return null;
+
+        function makeStandardAsc(sr, ch) {
+          const freqs = [96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350];
+          let fIdx = freqs.indexOf(sr);
+          if (fIdx === -1) fIdx = sr === 44100 ? 4 : 3;
+          const word = (2 << 11) | (fIdx << 7) | ((ch || 2) << 3);
+          return new Uint8Array([(word >> 8) & 0xFF, word & 0xFF]);
+        }
+
+        // Support raw ADTS AAC stream if browser emitted ADTS
+        if (u8[0] === 0xFF && (u8[1] & 0xF0) === 0xF0) {
+          const adtsFreqs = [96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350];
+          const sfIdx = (u8[2] >> 2) & 0x0F;
+          const sr = adtsFreqs[sfIdx] || fallbackSr || 48000;
+          const ch = ((u8[2] & 0x01) << 2) | ((u8[3] >> 6) & 0x03) || 2;
+          const frames = [];
+          let pos = 0;
+          let pts = 0;
+          while (pos + 7 <= totalLen && u8[pos] === 0xFF && (u8[pos + 1] & 0xF0) === 0xF0) {
+            const noCrc = u8[pos + 1] & 0x01;
+            const hdrLen = noCrc ? 7 : 9;
+            const frmLen = ((u8[pos + 3] & 0x03) << 11) | (u8[pos + 4] << 3) | ((u8[pos + 5] >> 5) & 0x07);
+            if (frmLen <= hdrLen || pos + frmLen > totalLen) break;
+            frames.push({
+              data: u8.slice(pos + hdrLen, pos + frmLen),
+              timestampUs: Math.round((pts * 1000000) / sr),
+              durationUs: Math.round((1024 * 1000000) / sr)
+            });
+            pts += 1024;
+            pos += frmLen;
+          }
+          return frames.length > 0 ? { rawFrames: frames, sampleRate: sr, channels: ch, asc: makeStandardAsc(sr, ch) } : null;
+        }
 
         function readBox(pos, limit) {
           if (pos + 8 > limit) return null;
@@ -4192,10 +4245,12 @@
 
         let audioTrackId = -1;
         let audioTimescale = fallbackSr || 48000;
+        let audioChannels = 2;
         let ascBytes = null;
         let stblInfo = null;
+        const trexDefaults = new Map();
 
-        // 1. Parse moov -> trak to identify 'soun' trackId, timescale, esds ASC, and optional stbl tables
+        // 1. Parse moov -> trak & mvex/trex
         for (let p = 0; p < totalLen; ) {
           const b = readBox(p, totalLen);
           if (!b) break;
@@ -4203,11 +4258,25 @@
             for (let tp = b.body; tp < b.end; ) {
               const tb = readBox(tp, b.end);
               if (!tb) break;
-              if (tb.type === 'trak') {
+              if (tb.type === 'mvex') {
+                for (let xp = tb.body; xp < tb.end; ) {
+                  const xb = readBox(xp, tb.end);
+                  if (!xb) break;
+                  if (xb.type === 'trex' && xb.body + 20 <= xb.end) {
+                    const xTid = dv.getUint32(xb.body + 4);
+                    const xDur = dv.getUint32(xb.body + 12);
+                    const xSize = dv.getUint32(xb.body + 16);
+                    trexDefaults.set(xTid, { dur: xDur, size: xSize });
+                  }
+                  xp = xb.end;
+                }
+              } else if (tb.type === 'trak') {
                 let tid = -1;
                 let tscale = audioTimescale;
                 let isSoun = false;
                 let localStbl = { stsz: [], stco: [], stsc: [], stts: [], fixedSize: 0 };
+                let localAsc = null;
+                let localCh = 2;
 
                 for (let kp = tb.body; kp < tb.end; ) {
                   const kb = readBox(kp, tb.end);
@@ -4234,21 +4303,34 @@
                               const sb = readBox(sp, nb.end);
                               if (!sb) break;
                               if (sb.type === 'stsd') {
-                                // Scan inside mp4a -> esds for 0x05 DecoderSpecificInfo tag (2-byte AudioSpecificConfig)
-                                for (let idx = sb.body + 8; idx < sb.end - 6; idx++) {
-                                  if (u8[idx] === 0x05) {
-                                    let len = u8[idx + 1];
-                                    let dStart = idx + 2;
-                                    if (len === 0x80) {
-                                      // 3-byte extended descriptor length prefix 80 80 80 LL
-                                      while (dStart < sb.end - 3 && u8[dStart] === 0x80) dStart++;
-                                      len = u8[dStart];
-                                      dStart++;
+                                // Locate 'mp4a' sample entry channel count & locate 'esds' box specifically!
+                                if (sb.body + 32 <= sb.end) {
+                                  const chRead = dv.getUint16(sb.body + 24);
+                                  if (chRead >= 1 && chRead <= 8) localCh = chRead;
+                                }
+                                for (let idx = sb.body + 8; idx < sb.end - 10; idx++) {
+                                  if (u8[idx] === 0x65 && u8[idx + 1] === 0x73 && u8[idx + 2] === 0x64 && u8[idx + 3] === 0x73) {
+                                    const esdsSize = dv.getUint32(idx - 4);
+                                    const esdsEnd = Math.min(sb.end, (idx - 4) + esdsSize);
+                                    for (let k = idx + 8; k < esdsEnd - 3; k++) {
+                                      if (u8[k] === 0x05) {
+                                        let len = u8[k + 1];
+                                        let dStart = k + 2;
+                                        if (len & 0x80) {
+                                          len = 0;
+                                          while (dStart < esdsEnd) {
+                                            const bVal = u8[dStart++];
+                                            len = (len << 7) | (bVal & 0x7F);
+                                            if (!(bVal & 0x80)) break;
+                                          }
+                                        }
+                                        if (len >= 2 && len <= 16 && dStart + len <= esdsEnd) {
+                                          localAsc = u8.slice(dStart, dStart + len);
+                                          break;
+                                        }
+                                      }
                                     }
-                                    if (len >= 2 && len <= 8 && dStart + len <= sb.end) {
-                                      ascBytes = u8.slice(dStart, dStart + len);
-                                      break;
-                                    }
+                                    break;
                                   }
                                 }
                               } else if (sb.type === 'stsz') {
@@ -4303,6 +4385,8 @@
                 if (isSoun && tid !== -1) {
                   audioTrackId = tid;
                   audioTimescale = tscale;
+                  audioChannels = localCh;
+                  ascBytes = localAsc;
                   stblInfo = localStbl;
                 }
               }
@@ -4314,26 +4398,37 @@
 
         if (audioTrackId === -1) return null;
         if (!ascBytes) {
-          ascBytes = audioTimescale === 44100 ? new Uint8Array([0x12, 0x10]) : new Uint8Array([0x11, 0x90]);
+          ascBytes = makeStandardAsc(audioTimescale, audioChannels);
         }
 
         const rawFrames = [];
         let runningPts = 0;
 
-        // 2. Extract fragmented MP4 audio frames from moof -> traf -> tfhd + trun
+        // 2. Extract fragmented MP4 audio frames across ALL trafs (tracking implicit offsets per ISO 14496-12 8.8.7.2!)
         for (let p = 0; p < totalLen; ) {
           const b = readBox(p, totalLen);
           if (!b) break;
           if (b.type === 'moof') {
-            const nextBox = readBox(b.end, totalLen);
-            const fallbackMdatBody = (nextBox && nextBox.type === 'mdat') ? nextBox.body : b.end + 8;
+            let mdatBodyPos = b.end + 8;
+            let scanP = b.end;
+            while (scanP < totalLen) {
+              const nb = readBox(scanP, totalLen);
+              if (!nb) break;
+              if (nb.type === 'mdat') { mdatBodyPos = nb.body; break; }
+              if (nb.type === 'moof') break;
+              scanP = nb.end;
+            }
+
+            let runningImplicitOffset = mdatBodyPos;
+            let isFirstTraf = true;
 
             for (let fp = b.body; fp < b.end; ) {
               const fb = readBox(fp, b.end);
               if (!fb) break;
               if (fb.type === 'traf') {
                 let tid = -1;
-                let baseDataOffset = b.start;
+                let tfhdFlags = 0;
+                let explicitBaseOffset = 0;
                 let defDur = 1024;
                 let defSize = 0;
                 const truns = [];
@@ -4342,51 +4437,63 @@
                   const rb = readBox(rp, fb.end);
                   if (!rb) break;
                   if (rb.type === 'tfhd') {
-                    const flags = dv.getUint32(rb.body) & 0xFFFFFF;
+                    tfhdFlags = dv.getUint32(rb.body) & 0xFFFFFF;
                     tid = dv.getUint32(rb.body + 4);
+                    const txDef = trexDefaults.get(tid);
+                    if (txDef) {
+                      if (txDef.dur) defDur = txDef.dur;
+                      if (txDef.size) defSize = txDef.size;
+                    }
                     let off = rb.body + 8;
-                    if (flags & 0x01) { baseDataOffset = Number(dv.getBigUint64(off)); off += 8; }
-                    if (flags & 0x02) { off += 4; }
-                    if (flags & 0x08) { defDur = dv.getUint32(off); off += 4; }
-                    if (flags & 0x10) { defSize = dv.getUint32(off); off += 4; }
+                    if (tfhdFlags & 0x01) { explicitBaseOffset = Number(dv.getBigUint64(off)); off += 8; }
+                    if (tfhdFlags & 0x02) { off += 4; }
+                    if (tfhdFlags & 0x08) { defDur = dv.getUint32(off); off += 4; }
+                    if (tfhdFlags & 0x10) { defSize = dv.getUint32(off); off += 4; }
                   } else if (rb.type === 'trun') {
                     truns.push(rb);
                   }
                   rp = rb.end;
                 }
 
-                if (tid === audioTrackId) {
-                  for (const tr of truns) {
-                    const flags = dv.getUint32(tr.body) & 0xFFFFFF;
-                    const sampleCount = dv.getUint32(tr.body + 4);
-                    let off = tr.body + 8;
-                    let dataPos = fallbackMdatBody;
-                    if (flags & 0x01) {
-                      const rel = dv.getInt32(off);
-                      off += 4;
-                      dataPos = baseDataOffset + rel;
-                    }
-                    if (flags & 0x04) off += 4;
+                let trafBase = runningImplicitOffset;
+                if (tfhdFlags & 0x01) {
+                  trafBase = explicitBaseOffset;
+                } else if ((tfhdFlags & 0x020000) || isFirstTraf) {
+                  trafBase = b.start;
+                }
+                isFirstTraf = false;
 
-                    for (let s = 0; s < sampleCount; s++) {
-                      let dur = defDur;
-                      let sz = defSize;
-                      if (flags & 0x100) { dur = dv.getUint32(off); off += 4; }
-                      if (flags & 0x200) { sz = dv.getUint32(off); off += 4; }
-                      if (flags & 0x400) off += 4;
-                      if (flags & 0x800) off += 4;
-
-                      if (sz > 0 && dataPos >= 0 && dataPos + sz <= totalLen) {
-                        rawFrames.push({
-                          data: u8.slice(dataPos, dataPos + sz),
-                          timestampUs: Math.round((runningPts * 1000000) / audioTimescale),
-                          durationUs: Math.max(1, Math.round((dur * 1000000) / audioTimescale))
-                        });
-                        dataPos += sz;
-                        runningPts += dur;
-                      }
-                    }
+                for (const tr of truns) {
+                  const trFlags = dv.getUint32(tr.body) & 0xFFFFFF;
+                  const sampleCount = dv.getUint32(tr.body + 4);
+                  let off = tr.body + 8;
+                  let dataPos = runningImplicitOffset;
+                  if (trFlags & 0x01) {
+                    const rel = dv.getInt32(off);
+                    off += 4;
+                    dataPos = trafBase + rel;
                   }
+                  if (trFlags & 0x04) off += 4;
+
+                  for (let s = 0; s < sampleCount; s++) {
+                    let dur = defDur;
+                    let sz = defSize;
+                    if (trFlags & 0x100) { dur = dv.getUint32(off); off += 4; }
+                    if (trFlags & 0x200) { sz = dv.getUint32(off); off += 4; }
+                    if (trFlags & 0x400) off += 4;
+                    if (trFlags & 0x800) off += 4;
+
+                    if (tid === audioTrackId && sz > 0 && dataPos >= 0 && dataPos + sz <= totalLen) {
+                      rawFrames.push({
+                        data: u8.slice(dataPos, dataPos + sz),
+                        timestampUs: Math.round((runningPts * 1000000) / audioTimescale),
+                        durationUs: Math.max(1, Math.round((dur * 1000000) / audioTimescale))
+                      });
+                      runningPts += (dur || 1024);
+                    }
+                    dataPos += sz;
+                  }
+                  runningImplicitOffset = dataPos;
                 }
               }
               fp = fb.end;
@@ -4434,11 +4541,37 @@
           }
         }
 
-        return rawFrames.length > 0 ? { rawFrames, sampleRate: audioTimescale, asc: ascBytes } : null;
+        return rawFrames.length > 0
+          ? { rawFrames, sampleRate: audioTimescale, channels: audioChannels, asc: ascBytes }
+          : null;
       }
 
+      // Parent-window Live Audio Bridge (unlocked synchronously on tap!) for Parallel Clip #1 (Device Live Audio Recorder)
       let sharedRecorderAudioCtx = null;
+      let parentAudioConnectHooked = false;
+
+      function installParentAudioConnectTee() {
+        if (parentAudioConnectHooked || typeof window.AudioNode === 'undefined') return;
+        parentAudioConnectHooked = true;
+        const origParentConnect = AudioNode.prototype.connect;
+        AudioNode.prototype.connect = function(dest) {
+          const res = origParentConnect.apply(this, arguments);
+          try {
+            if (
+              window.__dualLiveAudioCtx &&
+              window.__dualLiveAudioDest &&
+              this.context === window.__dualLiveAudioCtx &&
+              dest === window.__dualLiveAudioCtx.destination
+            ) {
+              origParentConnect.call(this, window.__dualLiveAudioDest);
+            }
+          } catch (e) {}
+          return res;
+        };
+      }
+
       function unlockSharedRecorderAudioCtxSync() {
+        installParentAudioConnectTee();
         const AudioCtxCtor = window.AudioContext || window.webkitAudioContext;
         if (!AudioCtxCtor) return null;
         try {
@@ -4448,100 +4581,166 @@
           if (sharedRecorderAudioCtx.state === 'suspended') {
             sharedRecorderAudioCtx.resume().catch(() => {});
           }
+          window.__dualLiveAudioCtx = sharedRecorderAudioCtx;
         } catch (e) {}
         return sharedRecorderAudioCtx;
       }
 
-      // Guaranteed iPadOS / WKWebView Hardware AAC Fallback via pre-unlocked AudioContext + MediaRecorder -> fMP4 AAC demux
-      async function encodeAudioViaMediaRecorderAac(renderedBuf, onProgress) {
+      // Clip #1: Parallel Live Device Audio Recorder running simultaneously alongside Clip #2 (60 FPS Server Video)!
+      async function prepareParallelLiveAudioRecorder() {
         const actx = unlockSharedRecorderAudioCtxSync();
         if (!actx || typeof MediaRecorder === 'undefined') return null;
 
         let mime = '';
-        let needsDummyVideo = false;
-        const audioMimes = ['audio/mp4;codecs=mp4a.40.2', 'audio/mp4'];
-        for (const m of audioMimes) {
+        const candidateMimes = [
+          'video/mp4;codecs=avc1.640033,mp4a.40.2',
+          'video/mp4;codecs=avc1.64002A,mp4a.40.2',
+          'video/mp4;codecs=avc1.640028,mp4a.40.2',
+          'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
+          'audio/mp4;codecs=mp4a.40.2',
+          'audio/mp4'
+        ];
+        for (const m of candidateMimes) {
           if (MediaRecorder.isTypeSupported(m)) { mime = m; break; }
-        }
-        if (!mime) {
-          const videoMimes = [
-            'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
-            'video/mp4;codecs=avc1.640028,mp4a.40.2',
-            'video/mp4'
-          ];
-          for (const m of videoMimes) {
-            if (MediaRecorder.isTypeSupported(m)) { mime = m; needsDummyVideo = true; break; }
-          }
         }
         if (!mime) return null;
 
+        // Fresh destination stream + sub-audible keep-alive so AAC timestamps start cleanly at 0.000s
+        const liveDest = actx.createMediaStreamDestination();
+        window.__dualLiveAudioDest = liveDest;
+        let keepAliveOsc = null;
+        let keepAliveGain = null;
         try {
-          if (actx.state === 'suspended') {
-            await raceWithTimeout(actx.resume(), 800).catch(() => {});
+          keepAliveOsc = actx.createOscillator();
+          keepAliveGain = actx.createGain();
+          keepAliveGain.gain.value = 0.00001;
+          keepAliveOsc.connect(keepAliveGain);
+          keepAliveGain.connect(liveDest);
+          keepAliveOsc.start();
+        } catch (e) {}
+
+        // Lightweight hidden worker iframe (0.25x DPR) running real-time Web Audio synthesizer
+        const audioIframe = document.createElement('iframe');
+        audioIframe.name = '__dual_live_audio_worker__';
+        audioIframe.setAttribute('sandbox', 'allow-scripts allow-same-origin');
+        audioIframe.style.cssText = 'position:fixed;left:-9999px;top:0;width:180px;height:320px;opacity:0;pointer-events:none;border:0;';
+        document.body.appendChild(audioIframe);
+
+        await raceWithTimeout(new Promise(resolve => {
+          audioIframe.addEventListener('load', () => resolve(), { once: true });
+          audioIframe.srcdoc = currentHtmlDoc;
+        }), 2500).catch(() => {});
+
+        // Copy any synced external <audio> (.mp3) src from main previewFrame into parallel audio worker
+        try {
+          const srcAudios = previewFrame.contentDocument ? previewFrame.contentDocument.querySelectorAll('audio') : [];
+          const dstAudios = audioIframe.contentDocument ? audioIframe.contentDocument.querySelectorAll('audio') : [];
+          for (let i = 0; i < srcAudios.length && i < dstAudios.length; i++) {
+            if (srcAudios[i].src && (srcAudios[i].src.startsWith('blob:') || srcAudios[i].src.startsWith('data:'))) {
+              dstAudios[i].src = srcAudios[i].src;
+              const mes = actx.createMediaElementSource(dstAudios[i]);
+              mes.connect(liveDest);
+              mes.connect(actx.destination);
+            }
           }
-          const copied = actx.createBuffer(renderedBuf.numberOfChannels, renderedBuf.length, renderedBuf.sampleRate);
-          for (let ch = 0; ch < renderedBuf.numberOfChannels; ch++) {
-            copied.getChannelData(ch).set(renderedBuf.getChannelData(ch));
-          }
+        } catch (e) {}
 
-          const dest = actx.createMediaStreamDestination();
-          const src = actx.createBufferSource();
-          src.buffer = copied;
-          src.connect(dest);
-
-          const tracks = [...dest.stream.getAudioTracks()];
-          let dummyInterval = 0;
-          if (needsDummyVideo) {
-            const dc = document.createElement('canvas');
-            dc.width = 16;
-            dc.height = 16;
-            const dctx = dc.getContext('2d');
-            dctx.fillRect(0, 0, 16, 16);
-            const vs = dc.captureStream(2);
-            tracks.unshift(...vs.getVideoTracks());
-            dummyInterval = setInterval(() => { dctx.fillRect(0, 0, 16, 16); }, 450);
-          }
-
-          const mixStream = new MediaStream(tracks);
-          const chunks = [];
-          const rec = new MediaRecorder(mixStream, { mimeType: mime, audioBitsPerSecond: 128000 });
-          rec.ondataavailable = ev => { if (ev.data && ev.data.size > 0) chunks.push(ev.data); };
-
-          const stoppedPromise = new Promise(resolve => {
-            rec.onstop = () => resolve();
-            rec.onerror = () => resolve();
-          });
-
-          const totalMs = Math.ceil(renderedBuf.duration * 1000);
-          const t0 = performance.now();
-          rec.start(200);
-          src.start(0);
-
-          while (performance.now() - t0 < totalMs + 120) {
-            const pct = Math.min(99, Math.round(((performance.now() - t0) / totalMs) * 100));
-            if (onProgress) onProgress(pct);
-            await new Promise(r => setTimeout(r, 150));
-          }
-
-          try { src.stop(); } catch (e) {}
-          try { src.disconnect(); } catch (e) {}
-          if (dummyInterval) clearInterval(dummyInterval);
-          if (rec.state !== 'inactive') rec.stop();
-          await raceWithTimeout(stoppedPromise, 2500).catch(() => {});
-          mixStream.getTracks().forEach(t => t.stop());
-
-          const mp4AudioBlob = new Blob(chunks, { type: mime });
-          const arrBuf = await mp4AudioBlob.arrayBuffer();
-          return extractAacFramesFromMp4Buffer(arrBuf, actx.sampleRate);
-        } catch (err) {
-          return null;
+        const needsDummyVideo = mime.startsWith('video/');
+        const tracks = [...liveDest.stream.getAudioTracks()];
+        let dummyCanvasTimer = 0;
+        if (needsDummyVideo) {
+          const dc = document.createElement('canvas');
+          dc.width = 16;
+          dc.height = 16;
+          const dctx = dc.getContext('2d');
+          dctx.fillStyle = '#000';
+          dctx.fillRect(0, 0, 16, 16);
+          const vs = dc.captureStream(4);
+          tracks.unshift(...vs.getVideoTracks());
+          dummyCanvasTimer = setInterval(() => { dctx.fillRect(0, 0, 16, 16); }, 250);
         }
+
+        const mixStream = new MediaStream(tracks);
+        const recChunks = [];
+        const rec = new MediaRecorder(mixStream, { mimeType: mime, audioBitsPerSecond: 128000, videoBitsPerSecond: 100000 });
+        rec.ondataavailable = ev => { if (ev.data && ev.data.size > 0) recChunks.push(ev.data); };
+
+        let startWallMs = 0;
+
+        function cleanupWorker() {
+          window.__dualLiveAudioDest = null;
+          if (dummyCanvasTimer) { clearInterval(dummyCanvasTimer); dummyCanvasTimer = 0; }
+          try { if (keepAliveOsc) keepAliveOsc.stop(); } catch (e) {}
+          try { if (keepAliveGain) keepAliveGain.disconnect(); } catch (e) {}
+          try { mixStream.getTracks().forEach(t => t.stop()); } catch (e) {}
+          try { audioIframe.srcdoc = ''; audioIframe.remove(); } catch (e) {}
+        }
+
+        return {
+          startNow() {
+            if (actx.state === 'suspended') {
+              actx.resume().catch(() => {});
+            }
+            startWallMs = performance.now();
+            rec.start(250);
+            try {
+              const aDoc = audioIframe.contentDocument;
+              if (aDoc) {
+                const startOv = aDoc.getElementById('start-overlay');
+                const playB = aDoc.getElementById('btn-play');
+                if (startOv && !startOv.classList.contains('hidden')) {
+                  startOv.click();
+                } else if (playB && (playB.textContent || '').includes('เล่น')) {
+                  playB.click();
+                }
+                const dstAudios = aDoc.querySelectorAll('audio');
+                dstAudios.forEach(a => { if (a.src) a.play().catch(() => {}); });
+              }
+            } catch (e) {}
+          },
+          getElapsedMs() {
+            return startWallMs > 0 ? (performance.now() - startWallMs) : 0;
+          },
+          async stopAndDemux(targetSec, onWaitProgress) {
+            try {
+              const targetMs = Math.ceil(targetSec * 1000);
+              while (this.getElapsedMs() < targetMs + 80) {
+                if (onWaitProgress) {
+                  const pct = Math.min(99, Math.round((this.getElapsedMs() / Math.max(1, targetMs)) * 100));
+                  onWaitProgress(pct);
+                }
+                await new Promise(r => setTimeout(r, 80));
+              }
+
+              const stopDone = new Promise(resolve => {
+                rec.onstop = () => resolve();
+                rec.onerror = () => resolve();
+              });
+              if (rec.state !== 'inactive') {
+                rec.stop();
+                await raceWithTimeout(stopDone, 2500).catch(() => {});
+              }
+
+              const blob = new Blob(recChunks, { type: mime });
+              const arrBuf = await blob.arrayBuffer();
+              return extractAacFramesFromMp4Buffer(arrBuf, actx.sampleRate);
+            } catch (e) {
+              return null;
+            } finally {
+              cleanupWorker();
+            }
+          },
+          abort() {
+            try { if (rec.state !== 'inactive') rec.stop(); } catch (e) {}
+            cleanupWorker();
+          }
+        };
       }
 
-      // Server-grade Deterministic Frame-by-Frame 60 FPS + Guaranteed Synthesized Audio Renderer
+      // Simultaneous Dual-Clip Engine: Clip #1 (Live Device Audio) + Clip #2 (60.0 FPS Server Video) -> Merged into 1 MP4!
       async function runOfflineWebCodecsRender(cropInfo, fps, bitrate, durationMode, targetSec, wantAudio) {
         if (typeof window.VideoEncoder === 'undefined' || typeof window.VideoFrame === 'undefined' || typeof window.Mp4Muxer === 'undefined') {
-          throw new Error('เบราว์เซอร์นี้ยังไม่รองรับ WebCodecs — กรุณาใช้โหมด "อัดสดแบบเรียลไทม์ 60 FPS" แทน');
+          throw new Error('เบราว์เซอร์นี้ยังไม่รองรับ WebCodecs — กรุณาใช้โหมด "อัดสดคลิปเดียวแบบเรียลไทม์" แทน');
         }
 
         const doc = previewFrame.contentDocument;
@@ -4567,26 +4766,17 @@
           throw new Error('ชิปเข้ารหัสของเครื่องไม่รองรับขนาด ' + outW + 'x' + outH + ' กรุณาลองเลือกความละเอียด 720p');
         }
 
-        const supportedAudioCandidates = [];
-        if (wantAudio && typeof window.AudioEncoder !== 'undefined' && typeof window.AudioData !== 'undefined') {
-          const audioCandidates = [
-            { cfg: { codec: 'mp4a.40.2', sampleRate: 48000, numberOfChannels: 2, bitrate: 128000 }, mux: 'aac' },
-            { cfg: { codec: 'mp4a.40.2', sampleRate: 44100, numberOfChannels: 2, bitrate: 128000 }, mux: 'aac' }
-          ];
-          for (const cand of audioCandidates) {
-            try {
-              const asup = await AudioEncoder.isConfigSupported(cand.cfg);
-              if (asup && asup.supported) {
-                supportedAudioCandidates.push(cand);
-              }
-            } catch (e) {}
-          }
-        }
-
         if (doc.fonts && doc.fonts.ready) {
           try { await Promise.race([doc.fonts.ready, new Promise(r => setTimeout(r, 300))]); } catch (e) {}
         }
 
+        // Prepare Clip #1 (Parallel Live Device Audio Recorder) if audio enabled
+        let parallelAudio = null;
+        if (wantAudio) {
+          parallelAudio = await prepareParallelLiveAudioRecorder();
+        }
+
+        // Prepare Clip #2 (60.0 FPS Server-Grade VideoEncoder)
         const videoPackets = [];
         let encoderError = null;
         const encoder = new VideoEncoder({
@@ -4632,6 +4822,12 @@
           try { btnPlayEl.click(); } catch (e) {}
         }
 
+        // Fire BOTH Clip #1 (Live Audio) and Clip #2 (60 FPS Video) simultaneously at t = 0.000s!
+        const dualStartMs = performance.now();
+        if (parallelAudio) {
+          parallelAudio.startNow();
+        }
+
         const dtMs = 1000 / fps;
         const frameDurUs = Math.round(1000000 / fps);
         const maxFrames = durationMode === 'timed' ? Math.max(1, Math.round(targetSec * fps)) : fps * 7200;
@@ -4652,11 +4848,19 @@
             vf.close();
             frameIdx++;
 
-            if (frameIdx % 4 === 0) {
+            // Pace video so it never runs ahead of real-time Clip #1 audio (ensures instant 0s merge on Stop!)
+            if (parallelAudio) {
+              const targetWallMs = (frameIdx / fps) * 1000;
+              while (!offlineStopRequested && (performance.now() - dualStartMs) + 18 < targetWallMs) {
+                await new Promise(r => setTimeout(r, 4));
+              }
+            }
+
+            if (frameIdx % 3 === 0) {
               const vidSec = (frameIdx / fps) * 1000;
               recTimerText.textContent = durationMode === 'timed'
-                ? `${formatElapsed(vidSec)} / ${formatElapsed(targetSec * 1000)} (${fps}FPS)`
-                : `${formatElapsed(vidSec)} (${fps}FPS)`;
+                ? `${formatElapsed(vidSec)} / ${formatElapsed(targetSec * 1000)} (${fps}FPS+เสียง)`
+                : `${formatElapsed(vidSec)} (${fps}FPS+เสียง)`;
 
               while (encoder.encodeQueueSize > 5 && !offlineStopRequested) {
                 await new Promise(r => setTimeout(r, 4));
@@ -4668,67 +4872,42 @@
           if (encoderError) throw encoderError;
 
           stopBtn.disabled = true;
+          recTimerText.textContent = 'กำลังรวมคลิปภาพ 60FPS + คลิปเสียง...';
           await raceWithTimeout(encoder.flush(), 6000);
           encoder.close();
 
-          // Stop offline virtual clock BEFORE rendering OfflineAudioContext so native audio methods run unimpeded!
           if (typeof pWin.__stopOfflineClock === 'function') {
             try { pWin.__stopOfflineClock(); } catch (e) {}
           }
 
+          const totalDurSec = frameIdx / fps;
+          let demuxedAacResult = null;
           let audioPackets = [];
           let activeAudioCfg = null;
           let activeMuxAudioCodec = 'aac';
-          let demuxedAacResult = null;
-          const totalDurSec = frameIdx / fps;
 
-          if (wantAudio && totalDurSec > 0.05 && typeof pWin.__renderOfflineAudioBuffer === 'function') {
-            offlineStopRequested = false;
+          // Stop Clip #1 (Parallel Live Audio) & extract its hardware AAC frames!
+          if (parallelAudio && totalDurSec > 0.05) {
+            demuxedAacResult = await parallelAudio.stopAndDemux(
+              totalDurSec,
+              pct => { recTimerText.textContent = `กำลังซิงก์ท้ายคลิปเสียง ${pct}%...`; }
+            );
+            parallelAudio = null;
+          }
+
+          // Backup fallback via OfflineAudioContext + WebCodecs AudioEncoder if MediaRecorder wasn't used
+          if (wantAudio && (!demuxedAacResult || demuxedAacResult.rawFrames.length === 0) && typeof window.AudioEncoder !== 'undefined' && typeof pWin.__renderOfflineAudioBuffer === 'function') {
             try {
-              recTimerText.textContent = 'กำลังสร้างคลื่นเสียงสังเคราะห์...';
-              await new Promise(r => setTimeout(r, 0));
-
-              const targetSr = supportedAudioCandidates.length > 0 ? supportedAudioCandidates[0].cfg.sampleRate : 48000;
-              const renderedBuf = await raceWithTimeout(
-                pWin.__renderOfflineAudioBuffer(totalDurSec, targetSr),
-                5000
-              );
-
-              if (renderedBuf && renderedBuf.length > 0) {
-                // Tier 1: Try fast WebCodecs AudioEncoder (~0.2s)
-                for (const cand of supportedAudioCandidates) {
-                  let bufForCand = renderedBuf;
-                  if (cand.cfg.sampleRate !== renderedBuf.sampleRate) {
-                    bufForCand = await raceWithTimeout(
-                      pWin.__renderOfflineAudioBuffer(totalDurSec, cand.cfg.sampleRate),
-                      4000
-                    );
-                  }
-                  const pkts = await encodeRenderedAudioWithGuard(
-                    bufForCand,
-                    cand.cfg,
-                    cand.mux,
-                    pct => { recTimerText.textContent = `กำลังรวมเสียงสังเคราะห์ ${pct}%...`; }
-                  );
-                  if (pkts.length > 0) {
-                    audioPackets = pkts;
-                    activeAudioCfg = cand.cfg;
-                    activeMuxAudioCodec = cand.mux;
-                    break;
-                  }
-                }
-
-                // Tier 2: Guaranteed Hardware AAC Fallback via silent MediaRecorder + fMP4 AAC demux (for iPadOS WKWebView/Safari!)
-                if (audioPackets.length === 0) {
-                  demuxedAacResult = await encodeAudioViaMediaRecorderAac(
-                    renderedBuf,
-                    pct => { recTimerText.textContent = `กำลังเข้ารหัสเสียง AAC ${pct}%...`; }
-                  );
+              const candCfg = { codec: 'mp4a.40.2', sampleRate: 48000, numberOfChannels: 2, bitrate: 128000 };
+              const sup = await AudioEncoder.isConfigSupported(candCfg);
+              if (sup && sup.supported) {
+                const renderedBuf = await raceWithTimeout(pWin.__renderOfflineAudioBuffer(totalDurSec, 48000), 4000);
+                if (renderedBuf && renderedBuf.length > 0) {
+                  audioPackets = await encodeRenderedAudioWithGuard(renderedBuf, candCfg, 'aac');
+                  if (audioPackets.length > 0) activeAudioCfg = candCfg;
                 }
               }
-            } catch (audioErr) {
-              audioPackets = [];
-            }
+            } catch (e) {}
           }
 
           const muxerOptions = {
@@ -4737,18 +4916,20 @@
             fastStart: 'in-memory'
           };
 
-          const hasAudioOut = audioPackets.length > 0 || Boolean(demuxedAacResult && demuxedAacResult.rawFrames.length > 0);
-          if (audioPackets.length > 0 && activeAudioCfg) {
+          const hasDemuxedAac = Boolean(demuxedAacResult && demuxedAacResult.rawFrames.length > 0);
+          const hasAudioOut = hasDemuxedAac || audioPackets.length > 0;
+
+          if (hasDemuxedAac) {
+            muxerOptions.audio = {
+              codec: 'aac',
+              sampleRate: demuxedAacResult.sampleRate,
+              numberOfChannels: demuxedAacResult.channels || 2
+            };
+          } else if (audioPackets.length > 0 && activeAudioCfg) {
             muxerOptions.audio = {
               codec: activeMuxAudioCodec,
               sampleRate: activeAudioCfg.sampleRate,
               numberOfChannels: activeAudioCfg.numberOfChannels
-            };
-          } else if (demuxedAacResult && demuxedAacResult.rawFrames.length > 0) {
-            muxerOptions.audio = {
-              codec: 'aac',
-              sampleRate: demuxedAacResult.sampleRate,
-              numberOfChannels: 2
             };
           }
 
@@ -4757,20 +4938,16 @@
             muxer.addVideoChunk(videoPackets[i].chunk, videoPackets[i].meta);
           }
 
-          if (audioPackets.length > 0) {
-            for (let i = 0; i < audioPackets.length; i++) {
-              muxer.addAudioChunk(audioPackets[i].chunk, audioPackets[i].meta);
-            }
-          } else if (demuxedAacResult && demuxedAacResult.rawFrames.length > 0) {
+          if (hasDemuxedAac) {
             const aacMeta = {
               decoderConfig: {
                 codec: 'mp4a.40.2',
                 sampleRate: demuxedAacResult.sampleRate,
-                numberOfChannels: 2,
+                numberOfChannels: demuxedAacResult.channels || 2,
                 description: demuxedAacResult.asc
               }
             };
-            const maxVideoUs = Math.round(totalDurSec * 1000000) + 50000;
+            const maxVideoUs = Math.round(totalDurSec * 1000000) + 40000;
             for (let i = 0; i < demuxedAacResult.rawFrames.length; i++) {
               const fr = demuxedAacResult.rawFrames[i];
               if (fr.timestampUs > maxVideoUs) break;
@@ -4786,6 +4963,10 @@
                 muxer.addAudioChunk(eac, i === 0 ? aacMeta : undefined);
               }
             }
+          } else if (audioPackets.length > 0) {
+            for (let i = 0; i < audioPackets.length; i++) {
+              muxer.addAudioChunk(audioPackets[i].chunk, audioPackets[i].meta);
+            }
           }
 
           muxer.finalize();
@@ -4798,10 +4979,12 @@
 
           const videoDurSec = totalDurSec.toFixed(1);
           const sizeMb = (mp4Blob.size / (1024 * 1024)).toFixed(2);
-          const audioTag = hasAudioOut ? ' + เสียงสังเคราะห์ Stereo' : ' (ไม่มีแทร็กเสียง)';
+          const audioTag = hasAudioOut
+            ? ` + รวมคลิปเสียงสำเร็จ (${hasDemuxedAac ? demuxedAacResult.rawFrames.length + ' เฟรมเสียง' : 'Stereo'})`
+            : ' (ไม่พบแทร็กเสียง)';
           outputSpecs.innerHTML =
             `<span>รูปแบบไฟล์: <strong>MP4 (CFR ${fps}.0 FPS แท้${audioTag})</strong></span>` +
-            `<span>ขนาดเอาต์พุต: <strong>${outW} × ${outH} px (${frameIdx} เฟรม)</strong></span>` +
+            `<span>ขนาดเอาต์พุต: <strong>${outW} × ${outH} px (${frameIdx} เฟรมภาพ)</strong></span>` +
             `<span>ความยาว: <strong>${videoDurSec} วินาที</strong></span>` +
             `<span>ขนาดไฟล์: <strong>${sizeMb} MB</strong></span>`;
 
@@ -4810,11 +4993,14 @@
           downloadVideoBtn.textContent = 'ดาวน์โหลดไฟล์ .mp4';
           downloadVideoBtn.dataset.outDim = `${outW}x${outH}`;
           recTimerText.textContent = `เสร็จสิ้น 100% (${videoDurSec}s)`;
-          showNotice('สร้างไฟล์วิดีโอ MP4 เสร็จเรียบร้อยแล้ว — เปิดดูตัวอย่างและกดปุ่มดาวน์โหลดที่กล่องด้านล่างได้เลย', 'info');
+          showNotice('รวมคลิปภาพ 60 FPS และคลิปเสียงสดจากเครื่องเข้าเป็นไฟล์ .mp4 เดียวเสร็จเรียบร้อยแล้ว!', 'info');
           setTimeout(() => {
             try { outputContent.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (e) {}
           }, 80);
         } finally {
+          if (parallelAudio) {
+            try { parallelAudio.abort(); } catch (e) {}
+          }
           if (typeof pWin.__stopOfflineClock === 'function') {
             try { pWin.__stopOfflineClock(); } catch (e) {}
           }
