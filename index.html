@@ -2245,11 +2245,14 @@
                   const pName = paramNames[i];
                   const pObj = realNode[pName];
                   if (pObj) {
-                    const pRec = { initVal: pObj.value, events: [] };
+                    // Hold strong reference & expando on JSAudioParam so WebKit/JSC GC never collects the wrapper!
+                    const pRec = { paramRef: pObj, initVal: pObj.value, events: [] };
+                    try { pObj.__recParamRecord = pRec; } catch (e) {}
                     rec.params[pName] = pRec;
                     paramMap.set(pObj, pRec);
                   }
                 }
+                try { realNode.__recNodeRecord = rec; } catch (e) {}
                 nodeMap.set(realNode, rec);
                 allTrackedNodes.push(rec);
                 return rec;
@@ -2280,7 +2283,7 @@
                     configurable: true,
                     get: function() { return valDesc.get.call(this); },
                     set: function(v) {
-                      const pRec = paramMap.get(this);
+                      const pRec = this.__recParamRecord || paramMap.get(this);
                       if (pRec) {
                         if (offlineActive) {
                           pushCoalescedParamEvent(pRec, 'setValueAtTime', Number(v), offlineAudioSec, 0.01);
@@ -2297,9 +2300,8 @@
                   const origFn = AudioParam.prototype[fnName];
                   if (typeof origFn !== 'function') return;
                   AudioParam.prototype[fnName] = function(v, t, tc) {
-                    const pRec = paramMap.get(this);
+                    const pRec = this.__recParamRecord || paramMap.get(this);
                     if (!pRec) {
-                      // Untracked AudioParam (e.g. OfflineAudioContext during final audio bounce) -> always execute native!
                       return origFn.apply(this, arguments);
                     }
                     if (offlineActive) {
@@ -2320,7 +2322,7 @@
                 Object.defineProperty(Ctor.prototype, '__recOwnStartHooked', { value: true, configurable: true });
                 if (typeof origStart === 'function') {
                   Ctor.prototype.start = function(when, offset, dur) {
-                    const rec = nodeMap.get(this);
+                    const rec = this.__recNodeRecord || nodeMap.get(this);
                     if (!rec || rec.isInternalKeepAlive) {
                       return origStart.apply(this, arguments);
                     }
@@ -2335,7 +2337,7 @@
                 }
                 if (typeof origStop === 'function') {
                   Ctor.prototype.stop = function(when) {
-                    const rec = nodeMap.get(this);
+                    const rec = this.__recNodeRecord || nodeMap.get(this);
                     if (!rec || rec.isInternalKeepAlive) {
                       return origStop.apply(this, arguments);
                     }
@@ -4032,6 +4034,7 @@
         }
         isRecording = false;
         recTimerBox.classList.remove('active');
+        stopBtn.disabled = false;
         stopBtn.hidden = true;
         recordBtn.hidden = false;
         recordBtn.disabled = !currentHtmlDoc || !getValidatedDimensions().valid;
@@ -4434,10 +4437,25 @@
         return rawFrames.length > 0 ? { rawFrames, sampleRate: audioTimescale, asc: ascBytes } : null;
       }
 
-      // Guaranteed iPadOS / WKWebView Hardware AAC Fallback via silent MediaRecorder -> fMP4 AAC demux
-      async function encodeAudioViaMediaRecorderAac(renderedBuf, onProgress) {
+      let sharedRecorderAudioCtx = null;
+      function unlockSharedRecorderAudioCtxSync() {
         const AudioCtxCtor = window.AudioContext || window.webkitAudioContext;
-        if (!AudioCtxCtor || typeof MediaRecorder === 'undefined') return null;
+        if (!AudioCtxCtor) return null;
+        try {
+          if (!sharedRecorderAudioCtx || sharedRecorderAudioCtx.state === 'closed') {
+            sharedRecorderAudioCtx = new AudioCtxCtor();
+          }
+          if (sharedRecorderAudioCtx.state === 'suspended') {
+            sharedRecorderAudioCtx.resume().catch(() => {});
+          }
+        } catch (e) {}
+        return sharedRecorderAudioCtx;
+      }
+
+      // Guaranteed iPadOS / WKWebView Hardware AAC Fallback via pre-unlocked AudioContext + MediaRecorder -> fMP4 AAC demux
+      async function encodeAudioViaMediaRecorderAac(renderedBuf, onProgress) {
+        const actx = unlockSharedRecorderAudioCtxSync();
+        if (!actx || typeof MediaRecorder === 'undefined') return null;
 
         let mime = '';
         let needsDummyVideo = false;
@@ -4457,9 +4475,10 @@
         }
         if (!mime) return null;
 
-        const actx = new AudioCtxCtor();
         try {
-          if (actx.state === 'suspended') await actx.resume();
+          if (actx.state === 'suspended') {
+            await raceWithTimeout(actx.resume(), 800).catch(() => {});
+          }
           const copied = actx.createBuffer(renderedBuf.numberOfChannels, renderedBuf.length, renderedBuf.sampleRate);
           for (let ch = 0; ch < renderedBuf.numberOfChannels; ch++) {
             copied.getChannelData(ch).set(renderedBuf.getChannelData(ch));
@@ -4498,13 +4517,14 @@
           rec.start(200);
           src.start(0);
 
-          while (performance.now() - t0 < totalMs + 120 && !offlineStopRequested) {
+          while (performance.now() - t0 < totalMs + 120) {
             const pct = Math.min(99, Math.round(((performance.now() - t0) / totalMs) * 100));
             if (onProgress) onProgress(pct);
             await new Promise(r => setTimeout(r, 150));
           }
 
           try { src.stop(); } catch (e) {}
+          try { src.disconnect(); } catch (e) {}
           if (dummyInterval) clearInterval(dummyInterval);
           if (rec.state !== 'inactive') rec.stop();
           await raceWithTimeout(stoppedPromise, 2500).catch(() => {});
@@ -4515,8 +4535,6 @@
           return extractAacFramesFromMp4Buffer(arrBuf, actx.sampleRate);
         } catch (err) {
           return null;
-        } finally {
-          try { await actx.close(); } catch (e) {}
         }
       }
 
@@ -4649,6 +4667,7 @@
 
           if (encoderError) throw encoderError;
 
+          stopBtn.disabled = true;
           await raceWithTimeout(encoder.flush(), 6000);
           encoder.close();
 
@@ -4958,6 +4977,7 @@
       }
 
       function stopRecording() {
+        unlockSharedRecorderAudioCtxSync();
         if (isRecording && (!mediaRecorder || mediaRecorder.state === 'inactive')) {
           offlineStopRequested = true;
           return;
@@ -4969,7 +4989,10 @@
         }
       }
 
-      recordBtn.addEventListener('click', startRecording);
+      recordBtn.addEventListener('click', () => {
+        if (includeAudio.checked) unlockSharedRecorderAudioCtxSync();
+        startRecording();
+      });
       stopBtn.addEventListener('click', stopRecording);
 
       downloadVideoBtn.addEventListener('click', () => {
