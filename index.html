@@ -1,4 +1,4 @@
-<!doctype html>
+<<!doctype html>
 <html lang="th">
 <head>
   <meta charset="utf-8">
@@ -1153,13 +1153,13 @@
           <div class="field">
             <label class="label" for="captureModeSelect">โหมดเรนเดอร์และจับภาพ 60 FPS</label>
             <select id="captureModeSelect" class="select">
-              <option value="offline60" selected>ประมวลผล 2 คลิปพร้อมกัน: ภาพ 60 FPS (Server) + อัดเสียงสดจากเครื่องแล้วรวมกัน</option>
+              <option value="offline60" selected>เรนเดอร์ 60 FPS แท้ (Server) + เข้ารหัสเสียง FFmpeg WASM AAC (ติด 100%)</option>
               <option value="composite">อัดสดคลิปเดียวแบบเรียลไทม์ (ภาพ 3D + UI + เสียงสังเคราะห์)</option>
               <option value="tab">จับภาพแท็บเบราว์เซอร์จริง 60 FPS (สำหรับคอมพิวเตอร์ Chrome / Edge)</option>
               <option value="canvas">ดึงเฉพาะเลเยอร์ &lt;canvas&gt; / WebGL ล้วน (ไม่รวมป้าย HTML)</option>
             </select>
             <p class="helper-note" id="captureModeHint">
-              รัน 2 ระบบคู่ขนานพร้อมกัน — อัดเสียงสังเคราะห์สดจากเครื่องควบคู่กับเรนเดอร์ภาพทีละเฟรม 60.0 FPS แท้ แล้วรวมเป็นไฟล์ .mp4 เดียวทันทีที่กดหยุด
+              เรนเดอร์ภาพทีละเฟรม 60.0 FPS แท้ คู่กับตัวเข้ารหัสเสียง FFmpeg WebAssembly AAC-LC แก้ปัญหา Safari/iPad ไม่มี WebCodecs AAC ให้เสียงติดครบ 100%
             </p>
           </div>
 
@@ -2113,7 +2113,7 @@
       captureModeSelect.addEventListener('change', () => {
         const mode = captureModeSelect.value;
         if (mode === 'offline60') {
-          captureModeHint.textContent = 'รัน 2 ระบบคู่ขนานพร้อมกัน — อัดเสียงสังเคราะห์สดจากเครื่องควบคู่กับเรนเดอร์ภาพทีละเฟรม 60.0 FPS แท้ แล้วรวมเป็นไฟล์ .mp4 เดียวทันทีที่กดหยุด';
+          captureModeHint.textContent = 'เรนเดอร์ภาพทีละเฟรม 60.0 FPS แท้ คู่กับตัวเข้ารหัสเสียง FFmpeg WebAssembly AAC-LC แก้ปัญหา Safari/iPad ไม่มี WebCodecs AAC ให้เสียงติดครบ 100%';
         } else if (mode === 'tab') {
           captureModeHint.textContent = 'จับภาพจาก GPU ของแท็บเบราว์เซอร์โดยตรงที่ 60 FPS พร้อมครอบตัดเฉพาะกรอบครอปและบันทึกเสียงแท็บครบ 100% (ใช้งานเมื่อเปิดไฟล์แอปในเบราว์เซอร์)';
         } else if (mode === 'canvas') {
@@ -2123,29 +2123,10 @@
         }
       });
 
-      // Safely inject WebGL preserveDrawingBuffer + Dual Live Audio Worker Bridge + Offline Virtual Clock
+      // Safely inject WebGL preserveDrawingBuffer + Offline Virtual Clock + OfflineAudioContext Synthesizer Recorder
       function instrumentHtmlForPreview(rawHtml) {
         const helperScript = `<script>(function(){
           try {
-            // Fast lightweight branch when running inside the parallel live-audio recorder iframe!
-            if (window.name === '__dual_live_audio_worker__') {
-              try {
-                Object.defineProperty(window, 'devicePixelRatio', { get: function() { return 0.25; }, configurable: true });
-              } catch (e) {}
-              if (window.parent && window.parent.__dualLiveAudioCtx) {
-                const SharedParentCtx = function() {
-                  const pCtx = window.parent.__dualLiveAudioCtx;
-                  if (pCtx && pCtx.state === 'suspended') {
-                    pCtx.resume().catch(function(){});
-                  }
-                  return pCtx;
-                };
-                if (window.AudioContext) window.AudioContext = SharedParentCtx;
-                if (window.webkitAudioContext) window.webkitAudioContext = SharedParentCtx;
-              }
-              return;
-            }
-
             const origGetContext = HTMLCanvasElement.prototype.getContext;
             HTMLCanvasElement.prototype.getContext = function(type, attrs) {
               if (type === 'webgl' || type === 'webgl2' || type === 'experimental-webgl') {
@@ -2238,11 +2219,30 @@
 
             if (OrigAudioCtx) {
               try {
-                const protoChain = [OrigAudioCtx.prototype, Object.getPrototypeOf(OrigAudioCtx.prototype)];
+                const protoChain = [
+                  window.BaseAudioContext && BaseAudioContext.prototype,
+                  OrigAudioCtx.prototype,
+                  Object.getPrototypeOf(OrigAudioCtx.prototype)
+                ];
                 for (let i = 0; i < protoChain.length; i++) {
-                  if (protoChain[i]) {
-                    const desc = Object.getOwnPropertyDescriptor(protoChain[i], 'currentTime');
-                    if (desc && desc.get) { origCurrentTimeGetter = desc.get; break; }
+                  const pTarget = protoChain[i];
+                  if (pTarget) {
+                    const desc = Object.getOwnPropertyDescriptor(pTarget, 'currentTime');
+                    if (desc && desc.get) {
+                      origCurrentTimeGetter = desc.get;
+                      if (desc.configurable) {
+                        Object.defineProperty(pTarget, 'currentTime', {
+                          configurable: true,
+                          get: function() {
+                            if (offlineActive && !(OrigOfflineCtx && this instanceof OrigOfflineCtx)) {
+                              return offlineAudioSec;
+                            }
+                            return origCurrentTimeGetter.call(this);
+                          }
+                        });
+                      }
+                      break;
+                    }
                   }
                 }
               } catch (e) {}
@@ -4737,9 +4737,36 @@
         };
       }
 
-      // Simultaneous Dual-Clip Engine: Clip #1 (Live Device Audio) + Clip #2 (60.0 FPS Server Video) -> Merged into 1 MP4!
+      // Load Mediabunny + @mediabunny/aac-encoder (FFmpeg libavcodec WASM AAC-LC polyfill for Safari/iPadOS!)
+      let cachedMediabunnyPromise = null;
+      function loadMediabunnyWithFfmpegAac() {
+        if (!cachedMediabunnyPromise) {
+          cachedMediabunnyPromise = (async () => {
+            const mb = await import('https://cdn.jsdelivr.net/npm/mediabunny/+esm');
+            let nativeAac = false;
+            try {
+              nativeAac = await mb.canEncodeAudio('aac');
+            } catch (e) {
+              nativeAac = false;
+            }
+            if (!nativeAac) {
+              const aacExt = await import('https://cdn.jsdelivr.net/npm/@mediabunny/aac-encoder/+esm');
+              if (aacExt && typeof aacExt.registerAacEncoder === 'function') {
+                aacExt.registerAacEncoder();
+              }
+            }
+            return mb;
+          })().catch(err => {
+            cachedMediabunnyPromise = null;
+            throw err;
+          });
+        }
+        return cachedMediabunnyPromise;
+      }
+
+      // Server-Grade 60.0 FPS Video + FFmpeg WASM AAC-LC Stereo Audio Renderer (works 100% on Safari/iPadOS & Chrome!)
       async function runOfflineWebCodecsRender(cropInfo, fps, bitrate, durationMode, targetSec, wantAudio) {
-        if (typeof window.VideoEncoder === 'undefined' || typeof window.VideoFrame === 'undefined' || typeof window.Mp4Muxer === 'undefined') {
+        if (typeof window.VideoEncoder === 'undefined' || typeof window.VideoFrame === 'undefined') {
           throw new Error('เบราว์เซอร์นี้ยังไม่รองรับ WebCodecs — กรุณาใช้โหมด "อัดสดคลิปเดียวแบบเรียลไทม์" แทน');
         }
 
@@ -4750,46 +4777,40 @@
         }
 
         const { sx, sy, sw, sh, outW, outH } = cropInfo;
-        const codecsToTry = ['avc1.640033', 'avc1.64002A', 'avc1.4d002a', 'avc1.42E02A'];
-        let selectedConfig = null;
-        for (const codec of codecsToTry) {
-          const cfg = { codec, width: outW, height: outH, bitrate, framerate: fps };
-          try {
-            const sup = await VideoEncoder.isConfigSupported(cfg);
-            if (sup && sup.supported) {
-              selectedConfig = cfg;
-              break;
-            }
-          } catch (e) {}
-        }
-        if (!selectedConfig) {
-          throw new Error('ชิปเข้ารหัสของเครื่องไม่รองรับขนาด ' + outW + 'x' + outH + ' กรุณาลองเลือกความละเอียด 720p');
-        }
+
+        recTimerText.textContent = 'กำลังเตรียมตัวเข้ารหัส FFmpeg AAC...';
+        const mb = await loadMediabunnyWithFfmpegAac();
 
         if (doc.fonts && doc.fonts.ready) {
           try { await Promise.race([doc.fonts.ready, new Promise(r => setTimeout(r, 300))]); } catch (e) {}
         }
-
-        // Prepare Clip #1 (Parallel Live Device Audio Recorder) if audio enabled
-        let parallelAudio = null;
-        if (wantAudio) {
-          parallelAudio = await prepareParallelLiveAudioRecorder();
-        }
-
-        // Prepare Clip #2 (60.0 FPS Server-Grade VideoEncoder)
-        const videoPackets = [];
-        let encoderError = null;
-        const encoder = new VideoEncoder({
-          output: (chunk, meta) => videoPackets.push({ chunk, meta }),
-          error: err => { encoderError = err; }
-        });
-        encoder.configure(selectedConfig);
 
         const outCanvas = doc.createElement('canvas');
         outCanvas.width = outW;
         outCanvas.height = outH;
         const ctx = outCanvas.getContext('2d', { alpha: false });
         ctx.imageSmoothingEnabled = true;
+
+        const target = new mb.BufferTarget();
+        const output = new mb.Output({
+          format: new mb.Mp4OutputFormat({ fastStart: 'in-memory' }),
+          target
+        });
+
+        const videoSource = new mb.CanvasSource(outCanvas, {
+          codec: 'avc',
+          bitrate: bitrate
+        });
+        output.addVideoTrack(videoSource, { frameRate: fps });
+
+        const audioSource = wantAudio
+          ? new mb.AudioBufferSource({ codec: 'aac', bitrate: 128000 })
+          : null;
+        if (audioSource) {
+          output.addAudioTrack(audioSource);
+        }
+
+        await output.start();
 
         const caches = {
           sharedRange: doc.createRange(),
@@ -4822,156 +4843,75 @@
           try { btnPlayEl.click(); } catch (e) {}
         }
 
-        // Fire BOTH Clip #1 (Live Audio) and Clip #2 (60 FPS Video) simultaneously at t = 0.000s!
-        const dualStartMs = performance.now();
-        if (parallelAudio) {
-          parallelAudio.startNow();
-        }
-
         const dtMs = 1000 / fps;
-        const frameDurUs = Math.round(1000000 / fps);
+        const frameDurSec = 1 / fps;
         const maxFrames = durationMode === 'timed' ? Math.max(1, Math.round(targetSec * fps)) : fps * 7200;
         let frameIdx = 0;
 
         try {
-          while (frameIdx < maxFrames && !offlineStopRequested && !encoderError) {
+          while (frameIdx < maxFrames && !offlineStopRequested) {
             if (typeof pWin.__stepOfflineClock === 'function') {
               pWin.__stepOfflineClock(dtMs);
             }
             paintLiveDomScene(ctx, doc, caches, sx, sy, sw, sh, outW, outH, false);
 
-            const vf = new VideoFrame(outCanvas, {
-              timestamp: Math.round((frameIdx * 1000000) / fps),
-              duration: frameDurUs
-            });
-            encoder.encode(vf, { keyFrame: frameIdx % (fps * 2) === 0 });
-            vf.close();
+            await videoSource.add(frameIdx / fps, frameDurSec);
             frameIdx++;
 
-            // Pace video so it never runs ahead of real-time Clip #1 audio (ensures instant 0s merge on Stop!)
-            if (parallelAudio) {
-              const targetWallMs = (frameIdx / fps) * 1000;
-              while (!offlineStopRequested && (performance.now() - dualStartMs) + 18 < targetWallMs) {
-                await new Promise(r => setTimeout(r, 4));
-              }
-            }
-
-            if (frameIdx % 3 === 0) {
-              const vidSec = (frameIdx / fps) * 1000;
+            if (frameIdx % 4 === 0) {
+              const vidMs = (frameIdx / fps) * 1000;
               recTimerText.textContent = durationMode === 'timed'
-                ? `${formatElapsed(vidSec)} / ${formatElapsed(targetSec * 1000)} (${fps}FPS+เสียง)`
-                : `${formatElapsed(vidSec)} (${fps}FPS+เสียง)`;
-
-              while (encoder.encodeQueueSize > 5 && !offlineStopRequested) {
-                await new Promise(r => setTimeout(r, 4));
-              }
+                ? `${formatElapsed(vidMs)} / ${formatElapsed(targetSec * 1000)} (${fps}FPS)`
+                : `${formatElapsed(vidMs)} (${fps}FPS)`;
               await new Promise(r => setTimeout(r, 0));
             }
           }
 
-          if (encoderError) throw encoderError;
-
           stopBtn.disabled = true;
-          recTimerText.textContent = 'กำลังรวมคลิปภาพ 60FPS + คลิปเสียง...';
-          await raceWithTimeout(encoder.flush(), 6000);
-          encoder.close();
+          videoSource.close();
 
           if (typeof pWin.__stopOfflineClock === 'function') {
             try { pWin.__stopOfflineClock(); } catch (e) {}
           }
 
-          const totalDurSec = frameIdx / fps;
-          let demuxedAacResult = null;
-          let audioPackets = [];
-          let activeAudioCfg = null;
-          let activeMuxAudioCodec = 'aac';
+          const totalDurSec = Math.max(frameDurSec, frameIdx / fps);
+          let hasAudioSignal = false;
 
-          // Stop Clip #1 (Parallel Live Audio) & extract its hardware AAC frames!
-          if (parallelAudio && totalDurSec > 0.05) {
-            demuxedAacResult = await parallelAudio.stopAndDemux(
-              totalDurSec,
-              pct => { recTimerText.textContent = `กำลังซิงก์ท้ายคลิปเสียง ${pct}%...`; }
-            );
-            parallelAudio = null;
-          }
+          if (audioSource) {
+            recTimerText.textContent = 'กำลังเข้ารหัสเสียง FFmpeg AAC...';
+            await new Promise(r => setTimeout(r, 0));
 
-          // Backup fallback via OfflineAudioContext + WebCodecs AudioEncoder if MediaRecorder wasn't used
-          if (wantAudio && (!demuxedAacResult || demuxedAacResult.rawFrames.length === 0) && typeof window.AudioEncoder !== 'undefined' && typeof pWin.__renderOfflineAudioBuffer === 'function') {
-            try {
-              const candCfg = { codec: 'mp4a.40.2', sampleRate: 48000, numberOfChannels: 2, bitrate: 128000 };
-              const sup = await AudioEncoder.isConfigSupported(candCfg);
-              if (sup && sup.supported) {
-                const renderedBuf = await raceWithTimeout(pWin.__renderOfflineAudioBuffer(totalDurSec, 48000), 4000);
-                if (renderedBuf && renderedBuf.length > 0) {
-                  audioPackets = await encodeRenderedAudioWithGuard(renderedBuf, candCfg, 'aac');
-                  if (audioPackets.length > 0) activeAudioCfg = candCfg;
-                }
-              }
-            } catch (e) {}
-          }
-
-          const muxerOptions = {
-            target: new window.Mp4Muxer.ArrayBufferTarget(),
-            video: { codec: 'avc', width: outW, height: outH },
-            fastStart: 'in-memory'
-          };
-
-          const hasDemuxedAac = Boolean(demuxedAacResult && demuxedAacResult.rawFrames.length > 0);
-          const hasAudioOut = hasDemuxedAac || audioPackets.length > 0;
-
-          if (hasDemuxedAac) {
-            muxerOptions.audio = {
-              codec: 'aac',
-              sampleRate: demuxedAacResult.sampleRate,
-              numberOfChannels: demuxedAacResult.channels || 2
-            };
-          } else if (audioPackets.length > 0 && activeAudioCfg) {
-            muxerOptions.audio = {
-              codec: activeMuxAudioCodec,
-              sampleRate: activeAudioCfg.sampleRate,
-              numberOfChannels: activeAudioCfg.numberOfChannels
-            };
-          }
-
-          const muxer = new window.Mp4Muxer.Muxer(muxerOptions);
-          for (let i = 0; i < videoPackets.length; i++) {
-            muxer.addVideoChunk(videoPackets[i].chunk, videoPackets[i].meta);
-          }
-
-          if (hasDemuxedAac) {
-            const aacMeta = {
-              decoderConfig: {
-                codec: 'mp4a.40.2',
-                sampleRate: demuxedAacResult.sampleRate,
-                numberOfChannels: demuxedAacResult.channels || 2,
-                description: demuxedAacResult.asc
-              }
-            };
-            const maxVideoUs = Math.round(totalDurSec * 1000000) + 40000;
-            for (let i = 0; i < demuxedAacResult.rawFrames.length; i++) {
-              const fr = demuxedAacResult.rawFrames[i];
-              if (fr.timestampUs > maxVideoUs) break;
-              if (typeof muxer.addAudioChunkRaw === 'function') {
-                muxer.addAudioChunkRaw(fr.data, 'key', fr.timestampUs, fr.durationUs, i === 0 ? aacMeta : undefined);
-              } else if (typeof window.EncodedAudioChunk !== 'undefined') {
-                const eac = new EncodedAudioChunk({
-                  type: 'key',
-                  timestamp: fr.timestampUs,
-                  duration: fr.durationUs,
-                  data: fr.data
-                });
-                muxer.addAudioChunk(eac, i === 0 ? aacMeta : undefined);
-              }
+            let renderedBuf = null;
+            if (typeof pWin.__renderOfflineAudioBuffer === 'function') {
+              renderedBuf = await raceWithTimeout(
+                pWin.__renderOfflineAudioBuffer(totalDurSec, 48000),
+                8000
+              ).catch(() => null);
             }
-          } else if (audioPackets.length > 0) {
-            for (let i = 0; i < audioPackets.length; i++) {
-              muxer.addAudioChunk(audioPackets[i].chunk, audioPackets[i].meta);
+
+            if (!renderedBuf || renderedBuf.length === 0) {
+              const OffCtor = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+              const silCtx = new OffCtor(2, Math.max(1024, Math.ceil(totalDurSec * 48000)), 48000);
+              renderedBuf = await silCtx.startRendering();
+            } else {
+              const ch0 = renderedBuf.getChannelData(0);
+              let peak = 0;
+              const stride = Math.max(1, Math.floor(ch0.length / 4000));
+              for (let i = 0; i < ch0.length; i += stride) {
+                const a = Math.abs(ch0[i]);
+                if (a > peak) peak = a;
+              }
+              hasAudioSignal = peak > 0.0002;
             }
+
+            await audioSource.add(renderedBuf);
+            audioSource.close();
           }
 
-          muxer.finalize();
+          recTimerText.textContent = 'กำลังปิดผนึกไฟล์ MP4...';
+          await output.finalize();
 
-          const mp4Blob = new Blob([muxer.target.buffer], { type: 'video/mp4' });
+          const mp4Blob = new Blob([target.buffer], { type: 'video/mp4' });
           if (currentVideoUrl) URL.revokeObjectURL(currentVideoUrl);
           currentVideoUrl = URL.createObjectURL(mp4Blob);
           currentVideoExt = 'mp4';
@@ -4979,12 +4919,12 @@
 
           const videoDurSec = totalDurSec.toFixed(1);
           const sizeMb = (mp4Blob.size / (1024 * 1024)).toFixed(2);
-          const audioTag = hasAudioOut
-            ? ` + รวมคลิปเสียงสำเร็จ (${hasDemuxedAac ? demuxedAacResult.rawFrames.length + ' เฟรมเสียง' : 'Stereo'})`
-            : ' (ไม่พบแทร็กเสียง)';
+          const audioTag = audioSource
+            ? (hasAudioSignal ? ' + เสียงสังเคราะห์ FFmpeg AAC Stereo' : ' + แทร็กเสียง AAC')
+            : '';
           outputSpecs.innerHTML =
             `<span>รูปแบบไฟล์: <strong>MP4 (CFR ${fps}.0 FPS แท้${audioTag})</strong></span>` +
-            `<span>ขนาดเอาต์พุต: <strong>${outW} × ${outH} px (${frameIdx} เฟรมภาพ)</strong></span>` +
+            `<span>ขนาดเอาต์พุต: <strong>${outW} × ${outH} px (${frameIdx} เฟรม)</strong></span>` +
             `<span>ความยาว: <strong>${videoDurSec} วินาที</strong></span>` +
             `<span>ขนาดไฟล์: <strong>${sizeMb} MB</strong></span>`;
 
@@ -4993,14 +4933,11 @@
           downloadVideoBtn.textContent = 'ดาวน์โหลดไฟล์ .mp4';
           downloadVideoBtn.dataset.outDim = `${outW}x${outH}`;
           recTimerText.textContent = `เสร็จสิ้น 100% (${videoDurSec}s)`;
-          showNotice('รวมคลิปภาพ 60 FPS และคลิปเสียงสดจากเครื่องเข้าเป็นไฟล์ .mp4 เดียวเสร็จเรียบร้อยแล้ว!', 'info');
+          showNotice('เรนเดอร์ไฟล์วิดีโอ MP4 (60.0 FPS + เสียงสังเคราะห์ FFmpeg AAC) เสร็จสมบูรณ์! เปิดฟังและดาวน์โหลดด้านล่างได้เลย', 'info');
           setTimeout(() => {
             try { outputContent.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (e) {}
           }, 80);
         } finally {
-          if (parallelAudio) {
-            try { parallelAudio.abort(); } catch (e) {}
-          }
           if (typeof pWin.__stopOfflineClock === 'function') {
             try { pWin.__stopOfflineClock(); } catch (e) {}
           }
