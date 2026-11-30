@@ -2141,6 +2141,7 @@
             const origCAF = window.cancelAnimationFrame.bind(window);
 
             let offlineActive = false;
+            let offlineBaseAudioSec = 0;
             let offlineAudioSec = 0;
             let virtualPerfMs = 0;
             let virtualDateMs = origDateNow();
@@ -2148,6 +2149,19 @@
             let nextCbId = 1;
             let rafQueue = new Map();
             let pumpTimer = 0;
+
+            const trackedAudioEls = new Set();
+            const OrigAudioCtor = window.Audio;
+            if (typeof OrigAudioCtor === 'function') {
+              const PatchedAudio = function(src) {
+                const el = arguments.length > 0 ? new OrigAudioCtor(src) : new OrigAudioCtor();
+                trackedAudioEls.add(el);
+                return el;
+              };
+              PatchedAudio.prototype = OrigAudioCtor.prototype;
+              try { Object.setPrototypeOf(PatchedAudio, OrigAudioCtor); } catch (e) {}
+              window.Audio = PatchedAudio;
+            }
 
             performance.now = function() {
               return offlineActive ? virtualPerfMs : origPerfNow();
@@ -2212,6 +2226,7 @@
             let masterCtx = null;
             let masterDest = null;
             let origCurrentTimeGetter = null;
+            let origStateGetter = null;
 
             const nodeMap = new WeakMap();
             const paramMap = new WeakMap();
@@ -2238,6 +2253,27 @@
                               return offlineAudioSec;
                             }
                             return origCurrentTimeGetter.call(this);
+                          }
+                        });
+                      }
+                      break;
+                    }
+                  }
+                }
+                for (let i = 0; i < protoChain.length; i++) {
+                  const sTarget = protoChain[i];
+                  if (sTarget) {
+                    const sDesc = Object.getOwnPropertyDescriptor(sTarget, 'state');
+                    if (sDesc && sDesc.get) {
+                      origStateGetter = sDesc.get;
+                      if (sDesc.configurable) {
+                        Object.defineProperty(sTarget, 'state', {
+                          configurable: true,
+                          get: function() {
+                            if (offlineActive && !(OrigOfflineCtx && this instanceof OrigOfflineCtx)) {
+                              return 'running';
+                            }
+                            return origStateGetter.call(this);
                           }
                         });
                       }
@@ -2305,7 +2341,8 @@
                       const pRec = this.__recParamRecord || paramMap.get(this);
                       if (pRec) {
                         if (offlineActive) {
-                          pushCoalescedParamEvent(pRec, 'setValueAtTime', Number(v), offlineAudioSec, 0.01);
+                          const relNow = Math.max(0, offlineAudioSec - offlineBaseAudioSec);
+                          pushCoalescedParamEvent(pRec, 'setValueAtTime', Number(v), relNow, 0.01);
                         } else {
                           pRec.initVal = Number(v);
                         }
@@ -2324,7 +2361,8 @@
                       return origFn.apply(this, arguments);
                     }
                     if (offlineActive) {
-                      pushCoalescedParamEvent(pRec, fnName, Number(v), Math.max(0, Number(t) || 0), Number(tc) || 0.01);
+                      const relT = Math.max(0, (Number(t) || 0) - offlineBaseAudioSec);
+                      pushCoalescedParamEvent(pRec, fnName, Number(v), relT, Number(tc) || 0.01);
                       return this;
                     }
                     pRec.initVal = Number(v);
@@ -2346,7 +2384,13 @@
                       return origStart.apply(this, arguments);
                     }
                     rec.started = true;
-                    rec.startTime = offlineActive ? Math.max(0, when !== undefined ? Number(when) : offlineAudioSec) : 0;
+                    if (offlineActive) {
+                      const rawWhen = when !== undefined ? Number(when) : offlineAudioSec;
+                      const effWhen = Math.max(offlineAudioSec, rawWhen);
+                      rec.startTime = Math.max(0, effWhen - offlineBaseAudioSec);
+                    } else {
+                      rec.startTime = 0;
+                    }
                     rec.startOffset = offset !== undefined ? Number(offset) : 0;
                     rec.startDur = dur !== undefined ? Number(dur) : undefined;
                     if (!offlineActive) {
@@ -2361,7 +2405,13 @@
                       return origStop.apply(this, arguments);
                     }
                     rec.stopped = true;
-                    rec.stopTime = offlineActive ? Math.max(0, when !== undefined ? Number(when) : offlineAudioSec) : -1;
+                    if (offlineActive) {
+                      const rawStop = when !== undefined ? Number(when) : offlineAudioSec;
+                      const effStop = Math.max(offlineAudioSec, rawStop);
+                      rec.stopTime = Math.max(0, effStop - offlineBaseAudioSec);
+                    } else {
+                      rec.stopTime = -1;
+                    }
                     if (!offlineActive) {
                       try { return origStop.apply(this, arguments); } catch (e) {}
                     }
@@ -2388,8 +2438,17 @@
               hookFactory(baseProto, 'createDynamicsCompressor', 'comp', ['threshold', 'knee', 'ratio', 'attack', 'release']);
               hookFactory(baseProto, 'createStereoPanner', 'panner', ['pan']);
 
+              function getRawCtxState(ctx) {
+                if (!ctx) return 'closed';
+                try {
+                  return origStateGetter ? origStateGetter.call(ctx) : ctx.state;
+                } catch (e) {
+                  return 'running';
+                }
+              }
+
               function ensureMasterCtx(opts) {
-                if (!masterCtx || masterCtx.state === 'closed') {
+                if (!masterCtx || getRawCtxState(masterCtx) === 'closed') {
                   masterCtx = opts ? new OrigAudioCtx(opts) : new OrigAudioCtx();
                   if (origCurrentTimeGetter) {
                     try {
@@ -2417,7 +2476,7 @@
                     } catch (e) {}
                   }
                 }
-                if (!offlineActive && masterCtx.state === 'suspended') {
+                if (!offlineActive && getRawCtxState(masterCtx) === 'suspended') {
                   masterCtx.resume().catch(function(){});
                 }
                 return masterCtx;
@@ -2458,7 +2517,10 @@
               if (OrigAudioCtx.prototype && OrigAudioCtx.prototype.createMediaElementSource) {
                 const origCreateMES = OrigAudioCtx.prototype.createMediaElementSource;
                 OrigAudioCtx.prototype.createMediaElementSource = function(mediaEl) {
-                  if (mediaEl) mediaEl.__recTappedByWebAudio = true;
+                  if (mediaEl) {
+                    mediaEl.__recTappedByWebAudio = true;
+                    trackedAudioEls.add(mediaEl);
+                  }
                   return origCreateMES.apply(this, arguments);
                 };
               }
@@ -2572,17 +2634,22 @@
                 });
 
                 try {
-                  const audioEls = document.querySelectorAll('audio');
-                  for (let a = 0; a < audioEls.length; a++) {
-                    const aEl = audioEls[a];
-                    if (aEl.src && (aEl.src.startsWith('blob:') || aEl.src.startsWith('data:'))) {
+                  const allAudioSet = new Set(trackedAudioEls);
+                  document.querySelectorAll('audio').forEach(function(el) { allAudioSet.add(el); });
+                  for (const aEl of allAudioSet) {
+                    if (aEl && aEl.src && (aEl.src.startsWith('blob:') || aEl.src.startsWith('data:'))) {
                       const resp = await fetch(aEl.src);
                       const arrBuf = await resp.arrayBuffer();
                       const decoded = await offCtx.decodeAudioData(arrBuf);
                       const aSrc = offCtx.createBufferSource();
                       aSrc.buffer = decoded;
-                      aSrc.connect(offCtx.destination);
-                      aSrc.start(0);
+                      aSrc.loop = Boolean(aEl.loop);
+                      const aGain = offCtx.createGain();
+                      aGain.gain.value = typeof aEl.volume === 'number' ? aEl.volume : 1;
+                      aSrc.connect(aGain);
+                      aGain.connect(offCtx.destination);
+                      const startOff = (aEl.__recStartOffset || 0) % Math.max(0.01, decoded.duration || 1);
+                      aSrc.start(0, Math.max(0, startOff));
                     }
                   }
                 } catch (e) {}
@@ -2592,8 +2659,11 @@
             }
 
             window.__startOfflineClock = function() {
+              offlineBaseAudioSec = (masterCtx && origCurrentTimeGetter)
+                ? Math.max(0, origCurrentTimeGetter.call(masterCtx))
+                : 0;
+              offlineAudioSec = offlineBaseAudioSec;
               offlineActive = true;
-              offlineAudioSec = 0;
               boost60Active = false;
               if (pumpTimer) { clearTimeout(pumpTimer); pumpTimer = 0; }
               virtualPerfMs = origPerfNow();
@@ -2612,7 +2682,22 @@
                 }
               }
 
-              if (masterCtx && masterCtx.state === 'running') {
+              try {
+                const allAudioSet = new Set(trackedAudioEls);
+                document.querySelectorAll('audio').forEach(function(el) { allAudioSet.add(el); });
+                allAudioSet.forEach(function(aEl) {
+                  if (!aEl) return;
+                  aEl.__recStartOffset = aEl.currentTime || 0;
+                  if (!aEl.paused) {
+                    aEl.__recPausedByOffline = true;
+                    try { aEl.pause(); } catch (e) {}
+                  } else {
+                    aEl.__recPausedByOffline = false;
+                  }
+                });
+              } catch (e) {}
+
+              if (masterCtx && origStateGetter && origStateGetter.call(masterCtx) === 'running') {
                 masterCtx.suspend().catch(function(){});
               }
             };
@@ -2638,9 +2723,19 @@
             window.__stopOfflineClock = function() {
               if (!offlineActive) return;
               offlineActive = false;
-              if (masterCtx && masterCtx.state === 'suspended') {
+              if (masterCtx && origStateGetter && origStateGetter.call(masterCtx) === 'suspended') {
                 masterCtx.resume().catch(function(){});
               }
+              try {
+                const allAudioSet = new Set(trackedAudioEls);
+                document.querySelectorAll('audio').forEach(function(el) { allAudioSet.add(el); });
+                allAudioSet.forEach(function(aEl) {
+                  if (aEl && aEl.__recPausedByOffline) {
+                    aEl.__recPausedByOffline = false;
+                    try { aEl.play().catch(function(){}); } catch (e) {}
+                  }
+                });
+              } catch (e) {}
               if (rafQueue.size > 0) {
                 origRAF(function(ts) { flushRafQueue(ts); });
               }
@@ -3371,20 +3466,24 @@
           const drawX = pad;
           const drawY = pad + th * 0.52;
 
-          if (strokeCol) {
+          const hasMultiOutlineShadow = hasDropShadow && !strokeCol && splitTopLevelCommas(cs.textShadow).length >= 4;
+
+          if (strokeCol || hasMultiOutlineShadow) {
+            const effStrokeW = strokeCol ? strokeW : Math.max(2.5, 4.8 * scale);
+            const effStrokeCol = strokeCol || '#0e0c14';
             sctx.lineJoin = 'round';
             sctx.lineCap = 'round';
             sctx.miterLimit = 2;
             if (hasDropShadow) {
               sctx.save();
               sctx.globalAlpha = 0.42;
-              sctx.lineWidth = strokeW + 1.5 * scale;
+              sctx.lineWidth = effStrokeW + 1.5 * scale;
               sctx.strokeStyle = '#090d16';
               sctx.strokeText(str, drawX, drawY + 2.2 * scale);
               sctx.restore();
             }
-            sctx.lineWidth = strokeW;
-            sctx.strokeStyle = strokeCol;
+            sctx.lineWidth = effStrokeW;
+            sctx.strokeStyle = effStrokeCol;
             sctx.strokeText(str, drawX, drawY);
           } else if (hasDropShadow) {
             sctx.save();
