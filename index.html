@@ -1095,6 +1095,62 @@
       transition: opacity 0.32s var(--ease-out);
     }
 
+    .dopamine-hud.minimized {
+      inset: auto 14px 14px auto;
+      padding: 0;
+      background: transparent;
+      backdrop-filter: none;
+      -webkit-backdrop-filter: none;
+      pointer-events: none;
+    }
+    .dopamine-hud.minimized .dopamine-card { display: none; }
+    .dop-peek-pill {
+      display: none;
+      pointer-events: auto;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 14px;
+      border-radius: 999px;
+      background: linear-gradient(135deg, rgba(3, 105, 161, 0.96), rgba(29, 78, 216, 0.96));
+      border: 1px solid rgba(186, 230, 253, 0.5);
+      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.5);
+      color: #ffffff;
+      font: inherit;
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .dopamine-hud.minimized .dop-peek-pill { display: inline-flex; }
+    .dop-hide-btn {
+      margin-top: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      background: rgba(255, 255, 255, 0.14);
+      color: #ffffff;
+      font: inherit;
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .dop-hide-btn:hover { background: rgba(255, 255, 255, 0.24); }
+
+    .ui-ico {
+      width: 15px;
+      height: 15px;
+      flex-shrink: 0;
+      display: inline-block;
+      vertical-align: -2px;
+    }
+    .frame-chip-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
     .dopamine-hud[hidden] {
       display: none !important;
     }
@@ -1569,7 +1625,7 @@
 
           <div id="panelUpload" class="tab-panel" role="tabpanel" aria-labelledby="tabUploadBtn">
             <label class="dropzone" id="dropzone" for="fileInput">
-              <input type="file" id="fileInput" accept=".html,.htm,.zip,text/html,application/zip">
+              <input type="file" id="fileInput" accept=".html,.htm,.txt,.zip,text/html,text/plain,application/zip">
               <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
                 <polyline points="17 8 12 3 7 8"></polyline>
@@ -1767,11 +1823,26 @@
           </div>
 
           <div class="stage-actions">
-            <button type="button" class="btn btn-secondary btn-sm" id="stageAutoCropBtn" disabled>ครอปพอดีการ์ด (1 คลิก)</button>
-            <button type="button" class="btn btn-secondary btn-sm" id="stagePickCropBtn" disabled>จิ้มเลือกกรอบ</button>
-            <button type="button" class="btn btn-secondary btn-sm" id="reloadPreviewBtn" disabled>รีโหลดหน้าเว็บ</button>
-            <button type="button" class="btn btn-primary" id="recordBtn" disabled>เริ่มบันทึกวิดีโอ</button>
-            <button type="button" class="btn btn-danger" id="stopBtn" hidden>หยุดบันทึกและสร้างไฟล์</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="stageAutoCropBtn" disabled>
+              <svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2v14a2 2 0 0 0 2 2h14"/><path d="M18 22V8a2 2 0 0 0-2-2H2"/></svg>
+              <span>ครอปพอดีการ์ด (1 คลิก)</span>
+            </button>
+            <button type="button" class="btn btn-secondary btn-sm" id="stagePickCropBtn" disabled>
+              <svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="7"/><line x1="12" y1="2" x2="12" y2="5"/><line x1="12" y1="19" x2="12" y2="22"/><line x1="2" y1="12" x2="5" y2="12"/><line x1="19" y1="12" x2="22" y2="12"/></svg>
+              <span>จิ้มเลือกกรอบ</span>
+            </button>
+            <button type="button" class="btn btn-secondary btn-sm" id="reloadPreviewBtn" disabled>
+              <svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
+              <span>รีโหลดหน้าเว็บ</span>
+            </button>
+            <button type="button" class="btn btn-primary" id="recordBtn" disabled>
+              <svg class="ui-ico" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="12" r="7"/></svg>
+              <span>เริ่มบันทึกวิดีโอ</span>
+            </button>
+            <button type="button" class="btn btn-danger" id="stopBtn" hidden>
+              <svg class="ui-ico" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2.5"/></svg>
+              <span>หยุดบันทึกและสร้างไฟล์</span>
+            </button>
           </div>
         </div>
 
@@ -1799,7 +1870,10 @@
               <div class="crop-mask" id="cropMaskRight"></div>
               <div class="crop-region-target" id="cropRegionTarget"></div>
               <div class="crop-box-ui" id="cropBoxUi">
-                <div class="crop-move-pill" id="cropMovePill" title="แตะค้างหรือคลิกลากเพื่อย้ายตำแหน่งกรอบครอป">✥ ลากย้าย</div>
+                <div class="crop-move-pill" id="cropMovePill" title="แตะค้างหรือคลิกลากเพื่อย้ายตำแหน่งกรอบครอป">
+                  <svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="5 9 2 12 5 15"/><polyline points="9 5 12 2 15 5"/><polyline points="15 19 12 22 9 19"/><polyline points="19 9 22 12 19 15"/><line x1="2" y1="12" x2="22" y2="12"/><line x1="12" y1="2" x2="12" y2="22"/></svg>
+                  <span id="cropMovePillText">ลากย้าย</span>
+                </div>
                 <div class="crop-edge" data-dir="n"></div>
                 <div class="crop-edge" data-dir="s"></div>
                 <div class="crop-edge" data-dir="w"></div>
@@ -1825,12 +1899,20 @@
 
           <!-- Dopamine-Style Live Processing Animation HUD -->
           <div class="dopamine-hud" id="dopamineHud" hidden>
+            <button type="button" class="dop-peek-pill" id="dopRestoreBtn">
+              <svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+              <span>เปิดการ์ด Video Render</span>
+            </button>
             <div class="dopamine-card">
               <div class="dop-header">
                 <div>
                   <h3 class="dop-brand-title">Video Render</h3>
                   <p class="dop-brand-sub" id="dopSubTitle">CFR 60.0 FPS • FFmpeg AAC (Userland)</p>
                   <p class="dop-brand-meta" id="dopMetaLine">1080 × 1920 px • เฟรมที่ 0</p>
+                  <button type="button" class="dop-hide-btn" id="dopMinimizeBtn">
+                    <svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+                    <span>ซ่อนการ์ดเพื่อดู/กดบนจอสด</span>
+                  </button>
                 </div>
                 <div class="dop-orb-wrap" title="ภาพแอนิเมชันสดขณะประมวลผล">
                   <canvas class="dop-pip-canvas" id="dopPipCanvas" width="120" height="120"></canvas>
@@ -1848,7 +1930,10 @@
               </div>
 
               <div class="dop-footer">
-                <button type="button" class="dop-stop-btn" id="dopStopBtn">■ หยุดบันทึกและสร้างไฟล์ MP4</button>
+                <button type="button" class="dop-stop-btn" id="dopStopBtn">
+                  <svg class="ui-ico" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="3"/></svg>
+                  <span>หยุดบันทึกและสร้างไฟล์ MP4</span>
+                </button>
               </div>
 
               <div class="dop-respring-layer" id="dopRespringLayer">
@@ -1986,7 +2071,57 @@
       const dopStatusLabel = document.getElementById('dopStatusLabel');
       const dopLogList = document.getElementById('dopLogList');
       const dopStopBtn = document.getElementById('dopStopBtn');
+      const dopMinimizeBtn = document.getElementById('dopMinimizeBtn');
+      const dopRestoreBtn = document.getElementById('dopRestoreBtn');
       const dopRespringLayer = document.getElementById('dopRespringLayer');
+
+      dopMinimizeBtn.addEventListener('click', () => {
+        dopamineHud.classList.add('minimized');
+      });
+      dopRestoreBtn.addEventListener('click', () => {
+        dopamineHud.classList.remove('minimized');
+      });
+
+      function autoTriggerIframePlay(doc) {
+        if (!doc || !doc.body) return;
+        const win = doc.defaultView;
+        const isVis = el => {
+          if (!el || el.classList.contains('hidden')) return false;
+          const cs = win ? win.getComputedStyle(el) : null;
+          if (!cs) return true;
+          return cs.display !== 'none' && cs.visibility !== 'hidden' && parseFloat(cs.opacity || '1') > 0.05 && cs.pointerEvents !== 'none';
+        };
+
+        // 1. Check start overlays first (#start-overlay, .start-overlay) and click child play button (#start-btn, .play-hero-btn, etc.) BEFORE overlay!
+        const overlays = doc.querySelectorAll('#start-overlay, .start-overlay, [id*="start-overlay"], [class*="start-overlay"]');
+        for (const ov of overlays) {
+          if (isVis(ov)) {
+            const innerBtn = ov.querySelector('button, #start-btn, .play-hero-btn, .big-play-btn, .play-pill, [role="button"]');
+            if (innerBtn) {
+              try { innerBtn.click(); } catch (e) {}
+            }
+            if (isVis(ov)) {
+              try { ov.click(); } catch (e) {}
+            }
+            return;
+          }
+        }
+
+        // 2. Standalone start button
+        const standaloneStart = doc.querySelector('#start-btn, .play-hero-btn');
+        if (standaloneStart && isVis(standaloneStart)) {
+          try { standaloneStart.click(); return; } catch (e) {}
+        }
+
+        // 3. Transport play/pause button ONLY if currently showing Play ("เล่น" / "Play") and NOT Pause ("หยุด" / "Pause")
+        const playBtns = doc.querySelectorAll('#btn-play, #play-pause-btn, #playBtn, button.ctrl-btn.primary');
+        for (const pb of playBtns) {
+          const txt = (pb.textContent || '').trim();
+          if ((txt.includes('เล่น') || /\bplay\b/i.test(txt) || txt === '▶') && !txt.includes('หยุด') && !/\bpause\b/i.test(txt)) {
+            try { pb.click(); return; } catch (e) {}
+          }
+        }
+      }
 
       const emptyOutput = document.getElementById('emptyOutput');
       const outputContent = document.getElementById('outputContent');
@@ -2077,16 +2212,30 @@
           const iconEl = rowEl.firstElementChild;
           const textEl = rowEl.lastElementChild;
 
+          const SVG_UNLOCK = '<svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2.5"/><path d="M8 11V7a4 4 0 0 1 7.75-1.3"/></svg>';
+          const SVG_ARROW = '<svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="13 6 19 12 13 18"/></svg>';
+          const SVG_CHECK = '<svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>';
+
           if (entry.state === 'spinning') {
-            if (!iconEl.querySelector('.dop-spinner-arc')) {
+            if (iconEl.dataset.iconKind !== 'spin') {
+              iconEl.dataset.iconKind = 'spin';
               iconEl.innerHTML = '<span class="dop-spinner-arc"></span>';
             }
           } else if (entry.state === 'done-unlock') {
-            iconEl.textContent = '🔓';
+            if (iconEl.dataset.iconKind !== 'unlock') {
+              iconEl.dataset.iconKind = 'unlock';
+              iconEl.innerHTML = SVG_UNLOCK;
+            }
           } else if (entry.indent) {
-            iconEl.textContent = '→';
+            if (iconEl.dataset.iconKind !== 'arrow') {
+              iconEl.dataset.iconKind = 'arrow';
+              iconEl.innerHTML = SVG_ARROW;
+            }
           } else {
-            iconEl.textContent = '✓';
+            if (iconEl.dataset.iconKind !== 'check') {
+              iconEl.dataset.iconKind = 'check';
+              iconEl.innerHTML = SVG_CHECK;
+            }
           }
 
           if (textEl.textContent !== entry.text) {
@@ -2141,6 +2290,7 @@
       function openDopamineHud(modeTitle, metaText) {
         dopLogEntries = [];
         dopLogList.innerHTML = '';
+        dopamineHud.classList.remove('minimized');
         dopRespringLayer.className = 'dop-respring-layer';
         dopSubTitle.textContent = modeTitle;
         dopMetaLine.textContent = metaText;
@@ -2564,6 +2714,8 @@
               hookFactory(baseProto, 'createBufferSource', 'bufsrc', ['playbackRate', 'detune']);
               hookFactory(baseProto, 'createDynamicsCompressor', 'comp', ['threshold', 'knee', 'ratio', 'attack', 'release']);
               hookFactory(baseProto, 'createStereoPanner', 'panner', ['pan']);
+              hookFactory(baseProto, 'createConvolver', 'conv', []);
+              hookFactory(baseProto, 'createWaveShaper', 'shaper', []);
 
               function getRawCtxState(ctx) {
                 if (!ctx) return 'closed';
@@ -2702,6 +2854,21 @@
                       offNode = offCtx.createDynamicsCompressor();
                     } else if (rec.kind === 'panner' && offCtx.createStereoPanner) {
                       offNode = offCtx.createStereoPanner();
+                    } else if (rec.kind === 'conv') {
+                      offNode = offCtx.createConvolver();
+                      offNode.normalize = Boolean(rec.realNode.normalize);
+                      if (rec.realNode.buffer) {
+                        const sb = rec.realNode.buffer;
+                        const cb = offCtx.createBuffer(sb.numberOfChannels, sb.length, sb.sampleRate);
+                        for (let ch = 0; ch < sb.numberOfChannels; ch++) {
+                          cb.getChannelData(ch).set(sb.getChannelData(ch));
+                        }
+                        offNode.buffer = cb;
+                      }
+                    } else if (rec.kind === 'shaper') {
+                      offNode = offCtx.createWaveShaper();
+                      if (rec.realNode.curve) offNode.curve = rec.realNode.curve;
+                      offNode.oversample = rec.realNode.oversample || 'none';
                     }
                   } catch (e) { offNode = null; }
 
@@ -2925,11 +3092,13 @@
 
         if (scaleMode === 'auto1080' || scaleMode === 'auto720') {
           const targetShortSide = scaleMode === 'auto1080' ? 1080 : 720;
+          const targetLongSide = scaleMode === 'auto1080' ? 1920 : 1280;
           const currentShortSide = Math.min(sw, sh);
-          if (currentShortSide > 0 && currentShortSide < targetShortSide) {
-            const mult = Math.min(3840 / Math.max(sw, sh), targetShortSide / currentShortSide);
-            outW = roundEven(sw * mult, 34, 3840);
-            outH = roundEven(sh * mult, 34, 3840);
+          const currentLongSide = Math.max(sw, sh);
+          if (currentShortSide > 0 && currentLongSide > 0) {
+            const mult = Math.min(targetLongSide / currentLongSide, targetShortSide / currentShortSide);
+            outW = roundEven(sw * mult, 34, targetLongSide);
+            outH = roundEven(sh * mult, 34, targetLongSide);
           }
           // Snap near-standard 9:16, 16:9, 1:1, and 4:5 sizes (e.g. 1080x1918 -> 1080x1920) & align to mod-4 for Safari VideoToolbox
           const stdPairs = scaleMode === 'auto1080'
@@ -2937,7 +3106,7 @@
             : [[720, 1280], [1280, 720], [720, 720], [720, 900]];
           let snapped = false;
           for (const [tw, th] of stdPairs) {
-            if (Math.abs(outW - tw) <= 14 && Math.abs(outH - th) <= 14) {
+            if (Math.abs(outW - tw) <= 16 && Math.abs(outH - th) <= 16) {
               outW = tw;
               outH = th;
               snapped = true;
@@ -2945,8 +3114,8 @@
             }
           }
           if (!snapped) {
-            outW = Math.max(36, Math.min(3840, Math.round(outW / 4) * 4));
-            outH = Math.max(36, Math.min(3840, Math.round(outH / 4) * 4));
+            outW = Math.max(36, Math.min(targetLongSide, Math.round(outW / 4) * 4));
+            outH = Math.max(36, Math.min(targetLongSide, Math.round(outH / 4) * 4));
           }
         }
 
@@ -3042,7 +3211,10 @@
         }
 
         const out = getOutputVideoDimensions();
-        cropMovePill.textContent = `✥ ลากย้าย (${out.outW}×${out.outH})`;
+        const moveTextEl = document.getElementById('cropMovePillText');
+        if (moveTextEl) {
+          moveTextEl.textContent = `ลากย้าย (${out.outW}×${out.outH})`;
+        }
         stageDimBadge.textContent = cropEnabled
           ? `เอาต์พุต: ${out.outW} × ${out.outH} px (${fps} FPS)`
           : `${viewW} × ${viewH} px (${fps} FPS)`;
@@ -3098,7 +3270,7 @@
         const candidates = [];
         const seenRects = new Set();
 
-        const priorityIds = ['#stage-wrapper', '#stage', '#app', '#player', '#card', '#container', '#game', '.stage-wrapper', '.card', 'main', 'canvas'];
+        const priorityIds = ['#stage-wrapper', '#stage-wrap', '#stage', '#app', '#player', '#card', '#container', '#game', '.stage-wrapper', '.stage-wrap', '.card', 'main', 'canvas'];
         const allNodes = [];
         for (const sel of priorityIds) {
           doc.querySelectorAll(sel).forEach(n => allNodes.push({ el: n, priority: true }));
@@ -3174,7 +3346,14 @@
           const chip = document.createElement('button');
           chip.type = 'button';
           chip.className = 'frame-chip-btn';
-          chip.textContent = idx === 0 ? `★ ${item.label}` : item.label;
+          if (idx === 0) {
+            chip.innerHTML = '<svg class="ui-ico" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>';
+            const sp = document.createElement('span');
+            sp.textContent = item.label;
+            chip.appendChild(sp);
+          } else {
+            chip.textContent = item.label;
+          }
           chip.addEventListener('click', () => {
             cropAspectSelect.value = 'free';
             cropEnabled = true;
@@ -3439,6 +3618,107 @@
         });
       });
 
+      const mirroredFontHrefs = new Set();
+
+      // Mirror custom web fonts (<link> Google Fonts + @font-face) from previewFrame into parent document & preload Thai/Latin subsets!
+      async function syncAndLoadIframeFonts(doc) {
+        if (!doc || !doc.body) return [];
+        const win = doc.defaultView;
+        const detectedFamilies = new Set();
+
+        try {
+          // 1. Mirror external/blob font stylesheets (<link rel="stylesheet">) into parent document.head
+          const linkLoadPromises = [];
+          doc.querySelectorAll('link[rel="stylesheet"]').forEach(lnk => {
+            const href = lnk.getAttribute('href') || lnk.href || '';
+            if (!href) return;
+            if (/fonts\.|font|typekit|blob:|data:/i.test(href) && !mirroredFontHrefs.has(href)) {
+              mirroredFontHrefs.add(href);
+              const cloneLnk = document.createElement('link');
+              cloneLnk.rel = 'stylesheet';
+              cloneLnk.href = href;
+              const p = new Promise(res => {
+                cloneLnk.onload = () => res(true);
+                cloneLnk.onerror = () => res(false);
+                setTimeout(() => res(false), 1800);
+              });
+              document.head.appendChild(cloneLnk);
+              linkLoadPromises.push(p);
+            }
+          });
+
+          // 2. Mirror inline @font-face rules from same-origin <style> sheets
+          const fontFaceCss = [];
+          for (let s = 0; s < doc.styleSheets.length; s++) {
+            try {
+              const rules = doc.styleSheets[s].cssRules;
+              if (!rules) continue;
+              for (let r = 0; r < rules.length; r++) {
+                if (rules[r].type === CSSRule.FONT_FACE_RULE) {
+                  fontFaceCss.push(rules[r].cssText);
+                }
+              }
+            } catch (e) {}
+          }
+          if (fontFaceCss.length > 0) {
+            let mirrorStyle = document.getElementById('mirrored-iframe-fontfaces');
+            if (!mirrorStyle) {
+              mirrorStyle = document.createElement('style');
+              mirrorStyle.id = 'mirrored-iframe-fontfaces';
+              document.head.appendChild(mirrorStyle);
+            }
+            mirrorStyle.textContent = fontFaceCss.join('\n');
+          }
+
+          if (linkLoadPromises.length > 0) {
+            await Promise.all(linkLoadPromises);
+          }
+
+          // 3. Collect all font-family + weight specs used in the animation DOM & force-load Thai + Latin unicode-range subsets!
+          const sampleGlyphs = 'ยินดีด้วยรถตุ๊กๆเครื่องยนต์1500แรงม้ากขคงจฉชซดตถทธนบปผฝพฟภมยรลวสหอฮะัาำิีึืุูเแโใไ็่้๊๋์ ABCDEFG0123456789';
+          const fontSpecsToLoad = new Set();
+          if (win) {
+            const els = doc.body.querySelectorAll('*');
+            const maxScan = Math.min(els.length, 240);
+            for (let i = 0; i < maxScan; i++) {
+              const cs = win.getComputedStyle(els[i]);
+              const fam = cs.fontFamily;
+              if (!fam) continue;
+              const weight = cs.fontWeight || '400';
+              const style = cs.fontStyle || 'normal';
+              fontSpecsToLoad.add(`${style} ${weight} 24px ${fam}`);
+
+              const primary = fam.split(',')[0].replace(/['"]/g, '').trim();
+              if (primary && !/^(sans-serif|serif|monospace|system-ui|-apple-system|BlinkMacSystemFont|Segoe UI|Roboto|Arial|Helvetica)$/i.test(primary)) {
+                detectedFamilies.add(primary);
+              }
+            }
+          }
+
+          const loadTasks = [];
+          fontSpecsToLoad.forEach(spec => {
+            if (doc.fonts && typeof doc.fonts.load === 'function') {
+              loadTasks.push(doc.fonts.load(spec, sampleGlyphs).catch(() => null));
+            }
+            if (document.fonts && typeof document.fonts.load === 'function') {
+              loadTasks.push(document.fonts.load(spec, sampleGlyphs).catch(() => null));
+            }
+          });
+
+          if (loadTasks.length > 0) {
+            await Promise.race([Promise.all(loadTasks), new Promise(r => setTimeout(r, 2200))]);
+          }
+          if (doc.fonts && doc.fonts.ready) {
+            await Promise.race([doc.fonts.ready, new Promise(r => setTimeout(r, 800))]);
+          }
+          if (document.fonts && document.fonts.ready) {
+            await Promise.race([document.fonts.ready, new Promise(r => setTimeout(r, 800))]);
+          }
+        } catch (e) {}
+
+        return Array.from(detectedFamilies);
+      }
+
       // Load HTML into Preview Stage
       function renderHtmlToStage(htmlContent, sourceName = 'animation') {
         currentHtmlDoc = instrumentHtmlForPreview(htmlContent);
@@ -3453,6 +3733,7 @@
         showNotice('');
 
         previewFrame.onload = () => {
+          syncAndLoadIframeFonts(previewFrame.contentDocument);
           setTimeout(() => {
             scanAndPopulateDetectedFrames();
           }, 220);
@@ -3526,7 +3807,7 @@
         showNotice('');
 
         const lower = file.name.toLowerCase();
-        if (lower.endsWith('.html') || lower.endsWith('.htm')) {
+        if (lower.endsWith('.html') || lower.endsWith('.htm') || lower.endsWith('.txt') || file.type === 'text/html' || file.type === 'text/plain') {
           const text = await file.text();
           loadedFileName.textContent = file.name;
           loadedFileBar.hidden = false;
@@ -3706,7 +3987,214 @@
         };
       }
 
-      // Ultra-Fast Cached 60 FPS Composite Painter (WebGL + Gradients + Rotated Cards + Crisp Cached Text)
+      // Hardware-accelerated WebGL CSS filter (`saturate`, `contrast`, `brightness`) so Safari/iPadOS matches live CSS vibrancy 100%!
+      let sharedGlFilter = null;
+      function getWebGlFilterProcessor() {
+        if (sharedGlFilter !== null) return sharedGlFilter;
+        try {
+          const glCanvas = document.createElement('canvas');
+          const gl = glCanvas.getContext('webgl', { premultipliedAlpha: false, preserveDrawingBuffer: true }) ||
+                     glCanvas.getContext('experimental-webgl', { premultipliedAlpha: false, preserveDrawingBuffer: true });
+          if (!gl) { sharedGlFilter = false; return false; }
+
+          const vsSrc = `
+            attribute vec2 aPos;
+            varying vec2 vUv;
+            void main() {
+              vUv = aPos * 0.5 + 0.5;
+              gl_Position = vec4(aPos, 0.0, 1.0);
+            }
+          `;
+          const fsSrc = `
+            precision mediump float;
+            uniform sampler2D uTex;
+            uniform float uSat;
+            uniform float uCon;
+            uniform float uBri;
+            varying vec2 vUv;
+            void main() {
+              vec4 c = texture2D(uTex, vUv);
+              vec3 rgb = c.rgb * uBri;
+              float luma = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
+              rgb = mix(vec3(luma), rgb, uSat);
+              rgb = (rgb - 0.5) * uCon + 0.5;
+              gl_FragColor = vec4(clamp(rgb, 0.0, 1.0), c.a);
+            }
+          `;
+          const compile = (type, src) => {
+            const sh = gl.createShader(type);
+            gl.shaderSource(sh, src);
+            gl.compileShader(sh);
+            if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) return null;
+            return sh;
+          };
+          const vs = compile(gl.VERTEX_SHADER, vsSrc);
+          const fs = compile(gl.FRAGMENT_SHADER, fsSrc);
+          if (!vs || !fs) { sharedGlFilter = false; return false; }
+
+          const prog = gl.createProgram();
+          gl.attachShader(prog, vs);
+          gl.attachShader(prog, fs);
+          gl.linkProgram(prog);
+          if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) { sharedGlFilter = false; return false; }
+
+          gl.useProgram(prog);
+          const buf = gl.createBuffer();
+          gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+          gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]), gl.STATIC_DRAW);
+          const aPos = gl.getAttribLocation(prog, 'aPos');
+          gl.enableVertexAttribArray(aPos);
+          gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+
+          const tex = gl.createTexture();
+          gl.bindTexture(gl.TEXTURE_2D, tex);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+
+          sharedGlFilter = {
+            canvas: glCanvas,
+            gl,
+            tex,
+            uSat: gl.getUniformLocation(prog, 'uSat'),
+            uCon: gl.getUniformLocation(prog, 'uCon'),
+            uBri: gl.getUniformLocation(prog, 'uBri')
+          };
+          return sharedGlFilter;
+        } catch (e) {
+          sharedGlFilter = false;
+          return false;
+        }
+      }
+
+      function parseFilterNumbers(filterStr) {
+        if (!filterStr || filterStr === 'none') return null;
+        let sat = 1, con = 1, bri = 1, active = false;
+        const parseAmt = raw => raw.endsWith('%') ? (parseFloat(raw) / 100) : parseFloat(raw);
+        const satM = filterStr.match(/saturate\(\s*([\d.]+%?)\s*\)/i);
+        if (satM) { sat = parseAmt(satM[1]); active = true; }
+        const conM = filterStr.match(/contrast\(\s*([\d.]+%?)\s*\)/i);
+        if (conM) { con = parseAmt(conM[1]); active = true; }
+        const briM = filterStr.match(/brightness\(\s*([\d.]+%?)\s*\)/i);
+        if (briM) { bri = parseAmt(briM[1]); active = true; }
+        if (!active || (Math.abs(sat - 1) < 0.01 && Math.abs(con - 1) < 0.01 && Math.abs(bri - 1) < 0.01)) {
+          return null;
+        }
+        return { sat, con, bri };
+      }
+
+      function drawVisualMediaWithFilter(ctx, el, filterStr, dx, dy, dw, dh) {
+        const fVals = parseFilterNumbers(filterStr);
+        if (fVals) {
+          const proc = getWebGlFilterProcessor();
+          if (proc) {
+            try {
+              const sw = el.width || el.naturalWidth || Math.round(dw);
+              const sh = el.height || el.naturalHeight || Math.round(dh);
+              if (sw > 0 && sh > 0) {
+                if (proc.canvas.width !== sw || proc.canvas.height !== sh) {
+                  proc.canvas.width = sw;
+                  proc.canvas.height = sh;
+                }
+                const gl = proc.gl;
+                gl.viewport(0, 0, sw, sh);
+                gl.clearColor(0, 0, 0, 0);
+                gl.clear(gl.COLOR_BUFFER_BIT);
+                gl.bindTexture(gl.TEXTURE_2D, proc.tex);
+                gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+                gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, el);
+                gl.uniform1f(proc.uSat, fVals.sat);
+                gl.uniform1f(proc.uCon, fVals.con);
+                gl.uniform1f(proc.uBri, fVals.bri);
+                gl.drawArrays(gl.TRIANGLES, 0, 6);
+                ctx.drawImage(proc.canvas, dx, dy, dw, dh);
+                return;
+              }
+            } catch (e) {}
+          }
+        }
+        ctx.drawImage(el, dx, dy, dw, dh);
+      }
+
+      // Parse CSS box-shadow (both browser-serialized "rgb(...) 0px 4px 0px 0px" and "0px 4px 0px #0f172a")
+      function paintOuterBoxShadows(ctx, boxShadowStr, x, y, w, h, radiusStr, scaleX, scaleY) {
+        if (!boxShadowStr || boxShadowStr === 'none') return;
+        try {
+          const parts = splitTopLevelCommas(boxShadowStr);
+          for (let i = parts.length - 1; i >= 0; i--) {
+            let s = parts[i].trim();
+            if (!s || /\binset\b/i.test(s)) continue;
+            let color = '';
+            const fnCol = s.match(/(rgba?\([^)]+\)|hsla?\([^)]+\))/i);
+            if (fnCol) {
+              color = fnCol[1];
+              s = (s.slice(0, fnCol.index) + ' ' + s.slice(fnCol.index + color.length)).trim();
+            } else {
+              const hexCol = s.match(/(#[0-9a-fA-F]{3,8})\b/);
+              if (hexCol) {
+                color = hexCol[1];
+                s = (s.slice(0, hexCol.index) + ' ' + s.slice(hexCol.index + color.length)).trim();
+              }
+            }
+            if (!color || isTransparentColor(color)) continue;
+            const nums = s.match(/-?[\d.]+/g);
+            if (!nums || nums.length < 2) continue;
+            const ox = (parseFloat(nums[0]) || 0) * scaleX;
+            const oy = (parseFloat(nums[1]) || 0) * scaleY;
+            const blur = (nums.length >= 3 ? (parseFloat(nums[2]) || 0) : 0) * ((scaleX + scaleY) * 0.5);
+            const spread = (nums.length >= 4 ? (parseFloat(nums[3]) || 0) : 0) * ((scaleX + scaleY) * 0.5);
+
+            ctx.save();
+            if (blur <= 1.2) {
+              traceRoundedRect(ctx, x + ox - spread, y + oy - spread, Math.max(1, w + spread * 2), Math.max(1, h + spread * 2), radiusStr);
+              ctx.fillStyle = color;
+              ctx.fill();
+            } else {
+              ctx.shadowColor = color;
+              ctx.shadowBlur = blur;
+              ctx.shadowOffsetX = ox;
+              ctx.shadowOffsetY = oy;
+              traceRoundedRect(ctx, x - spread, y - spread, Math.max(1, w + spread * 2), Math.max(1, h + spread * 2), radiusStr);
+              ctx.fillStyle = color;
+              ctx.fill();
+            }
+            ctx.restore();
+          }
+        } catch (e) {}
+      }
+
+      // Cross-browser frosted glass backdrop-filter blur (works 100% on Safari/iPadOS!)
+      let sharedFrostCanvas = null;
+      let sharedFrostCtx = null;
+      function paintBackdropBlur(ctx, backdropStr, dx, dy, dw, dh, radiusStr, outW, outH) {
+        if (!backdropStr || backdropStr === 'none' || !backdropStr.includes('blur(')) return;
+        if (dw < 6 || dh < 6) return;
+        try {
+          const sx = Math.max(0, Math.round(dx));
+          const sy = Math.max(0, Math.round(dy));
+          const sw = Math.min(outW - sx, Math.round(dw));
+          const sh = Math.min(outH - sy, Math.round(dh));
+          if (sw < 4 || sh < 4) return;
+
+          if (!sharedFrostCanvas) {
+            sharedFrostCanvas = document.createElement('canvas');
+            sharedFrostCtx = sharedFrostCanvas.getContext('2d');
+          }
+          const fw = Math.max(2, Math.round(sw / 5));
+          const fh = Math.max(2, Math.round(sh / 5));
+          sharedFrostCanvas.width = fw;
+          sharedFrostCanvas.height = fh;
+          sharedFrostCtx.imageSmoothingEnabled = true;
+          sharedFrostCtx.drawImage(ctx.canvas, sx, sy, sw, sh, 0, 0, fw, fh);
+
+          ctx.save();
+          traceRoundedRect(ctx, dx, dy, dw, dh, radiusStr);
+          ctx.clip();
+          ctx.drawImage(sharedFrostCanvas, 0, 0, fw, fh, sx, sy, sw, sh);
+          ctx.restore();
+        } catch (e) {}
+      }
       function isTransparentColor(c) {
         return !c || c === 'transparent' || c === 'rgba(0, 0, 0, 0)';
       }
@@ -4018,7 +4506,7 @@
 
           if (!sprite) {
             const pad = Math.ceil(Math.max(strokeW * 2, 12 * scale) + 8);
-            const sc = document.createElement('canvas');
+            const sc = doc.createElement('canvas');
             const sctx = sc.getContext('2d');
             const fontSpec = `${fontStyle} ${fontWeight} ${fontSize.toFixed(1)}px ${fontFamily}`;
             sctx.font = fontSpec;
@@ -4272,37 +4760,86 @@
 
           const lx = -w / 2;
           const ly = -h / 2;
+          const isTextClipGrad = (cs.webkitBackgroundClip === 'text' || cs.backgroundClip === 'text');
           const hasRadius = cs.borderRadius && cs.borderRadius !== '0px';
+          const radStr = hasRadius ? cs.borderRadius : '0px';
           const bgCol = cs.backgroundColor;
-          const gradFill = parseCssGradientFill(ctx, cs.backgroundImage, lx, ly, w, h, caches.gradCache);
 
-          if (!isTransparentColor(bgCol) || gradFill) {
-            traceRoundedRect(ctx, lx, ly, w, h, hasRadius ? cs.borderRadius : '0px');
-            if (!isTransparentColor(bgCol)) {
-              ctx.fillStyle = bgCol;
-              ctx.fill();
+          if (!isTextClipGrad) {
+            if (cs.boxShadow && cs.boxShadow !== 'none') {
+              paintOuterBoxShadows(ctx, cs.boxShadow, lx, ly, w, h, radStr, 1, 1);
             }
-            if (gradFill) {
-              ctx.fillStyle = gradFill;
-              ctx.fill();
+            const gradFill = parseCssGradientFill(ctx, cs.backgroundImage, lx, ly, w, h, caches.gradCache);
+            if (!isTransparentColor(bgCol) || gradFill) {
+              traceRoundedRect(ctx, lx, ly, w, h, radStr);
+              if (!isTransparentColor(bgCol)) {
+                ctx.fillStyle = bgCol;
+                ctx.fill();
+              }
+              if (gradFill) {
+                ctx.fillStyle = gradFill;
+                ctx.fill();
+              }
             }
-          }
 
-          const bw = parseFloat(cs.borderTopWidth) || 0;
-          if (bw > 0 && cs.borderTopStyle !== 'none' && !isTransparentColor(cs.borderTopColor)) {
-            traceRoundedRect(ctx, lx, ly, w, h, hasRadius ? cs.borderRadius : '0px');
-            ctx.lineWidth = bw;
-            ctx.strokeStyle = cs.borderTopColor;
-            ctx.stroke();
+            const bw = parseFloat(cs.borderTopWidth) || 0;
+            if (bw > 0 && cs.borderTopStyle !== 'none' && !isTransparentColor(cs.borderTopColor)) {
+              traceRoundedRect(ctx, lx, ly, w, h, radStr);
+              ctx.lineWidth = bw;
+              ctx.strokeStyle = cs.borderTopColor;
+              ctx.stroke();
+            }
           }
 
           const txt = (el.textContent || '').replace(/\s+/g, ' ').trim();
           if (txt) {
             const fSize = parseFloat(cs.fontSize) || 16;
-            ctx.font = `${cs.fontStyle || 'normal'} ${cs.fontWeight || '800'} ${fSize}px ${cs.fontFamily || 'sans-serif'}`;
+            ctx.font = `${cs.fontStyle || 'normal'} ${cs.fontWeight || '700'} ${fSize}px ${cs.fontFamily || 'sans-serif'}`;
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
-            ctx.fillStyle = cs.color || '#ef4444';
+
+            const strokeW = parseFloat(cs.webkitTextStrokeWidth) || 0;
+            const strokeCol = strokeW > 0.15 ? (cs.webkitTextStrokeColor || '#ffffff') : '';
+            const hasDropFilter = Boolean(cs.filter && cs.filter.includes('drop-shadow'));
+
+            if (hasDropFilter) {
+              ctx.save();
+              ctx.shadowColor = 'rgba(15, 23, 42, 0.50)';
+              ctx.shadowBlur = 12;
+              ctx.shadowOffsetY = 5;
+              if (strokeCol) {
+                ctx.lineJoin = 'round';
+                ctx.lineCap = 'round';
+                ctx.miterLimit = 2;
+                ctx.lineWidth = strokeW * 1.9;
+                ctx.strokeStyle = strokeCol;
+                ctx.strokeText(txt, 0, 1);
+              } else {
+                ctx.fillStyle = 'rgba(15, 23, 42, 0.50)';
+                ctx.fillText(txt, 0, 1);
+              }
+              ctx.restore();
+            }
+
+            if (strokeCol) {
+              ctx.lineJoin = 'round';
+              ctx.lineCap = 'round';
+              ctx.miterLimit = 2;
+              ctx.lineWidth = strokeW * 1.9;
+              ctx.strokeStyle = strokeCol;
+              ctx.strokeText(txt, 0, 1);
+            }
+
+            if (isTextClipGrad) {
+              const measuredW = Math.max(12, ctx.measureText(txt).width);
+              const textGrad = parseCssGradientFill(ctx, cs.backgroundImage, -measuredW / 2, -fSize * 0.6, measuredW, fSize * 1.2, caches.gradCache);
+              ctx.fillStyle = textGrad || '#ff2a6d';
+            } else {
+              const fillCol = (cs.webkitTextFillColor && !isTransparentColor(cs.webkitTextFillColor))
+                ? cs.webkitTextFillColor
+                : cs.color;
+              ctx.fillStyle = (!isTransparentColor(fillCol) ? fillCol : '#0f172a');
+            }
             ctx.fillText(txt, 0, 1);
           }
 
@@ -4340,7 +4877,8 @@
             const r = cv.getBoundingClientRect();
             if (r.width <= 0 || r.height <= 0) return;
             try {
-              ctx.drawImage(cv, (r.left - sx) * scaleX, (r.top - sy) * scaleY, r.width * scaleX, r.height * scaleY);
+              const cvCs = win.getComputedStyle(cv);
+              drawVisualMediaWithFilter(ctx, cv, cvCs.filter, (r.left - sx) * scaleX, (r.top - sy) * scaleY, r.width * scaleX, r.height * scaleY);
             } catch (e) {}
           });
           return;
@@ -4370,6 +4908,22 @@
           const isClipped = (cs.overflow === 'hidden' || cs.overflowX === 'hidden' || cs.overflowY === 'hidden') && dw > 0 && dh > 0;
           const inBounds = !(dx + dw < -40 || dy + dh < -40 || dx > outW + 40 || dy > outH + 40);
 
+          const isTextClipGrad = (cs.webkitBackgroundClip === 'text' || cs.backgroundClip === 'text');
+          const bgCol = cs.backgroundColor;
+          const bgImg = cs.backgroundImage;
+          const hasBgCol = !isTransparentColor(bgCol) && !isTextClipGrad;
+          const gradFill = (!isTextClipGrad && bgImg && bgImg !== 'none')
+            ? parseCssGradientFill(ctx, bgImg, dx, dy, dw, dh, caches.gradCache)
+            : null;
+
+          // Draw outer box-shadow BEFORE clipping overflow:hidden on the element itself!
+          if (inBounds && dw > 0.5 && dh > 0.5 && el !== doc.body && el !== doc.documentElement && !isTextClipGrad && cs.boxShadow && cs.boxShadow !== 'none') {
+            ctx.save();
+            ctx.globalAlpha = alpha;
+            paintOuterBoxShadows(ctx, cs.boxShadow, dx, dy, dw, dh, cs.borderRadius, scaleX, scaleY);
+            ctx.restore();
+          }
+
           if (isClipped) {
             ctx.save();
             traceRoundedRect(ctx, dx, dy, dw, dh, cs.borderRadius);
@@ -4377,16 +4931,16 @@
           }
 
           if (inBounds && dw > 0.5 && dh > 0.5 && el !== doc.body && el !== doc.documentElement) {
+            const backdropStr = cs.webkitBackdropFilter || cs.backdropFilter;
+            if (backdropStr && backdropStr !== 'none' && !isTextClipGrad) {
+              paintBackdropBlur(ctx, backdropStr, dx, dy, dw, dh, cs.borderRadius, outW, outH);
+            }
+
             ctx.save();
             ctx.globalAlpha = alpha;
-
-            const isTextClipGrad = (cs.webkitBackgroundClip === 'text' || cs.backgroundClip === 'text');
-            const bgCol = cs.backgroundColor;
-            const bgImg = cs.backgroundImage;
-            const hasBgCol = !isTransparentColor(bgCol) && !isTextClipGrad;
-            const gradFill = (!isTextClipGrad && bgImg && bgImg !== 'none')
-              ? parseCssGradientFill(ctx, bgImg, dx, dy, dw, dh, caches.gradCache)
-              : null;
+            if (cs.mixBlendMode && cs.mixBlendMode !== 'normal') {
+              try { ctx.globalCompositeOperation = cs.mixBlendMode; } catch (e) {}
+            }
 
             if (hasBgCol || gradFill) {
               traceRoundedRect(ctx, dx, dy, dw, dh, cs.borderRadius);
@@ -4432,7 +4986,9 @@
             }
 
             if (tag === 'canvas' || tag === 'img' || tag === 'video') {
-              try { ctx.drawImage(el, dx, dy, dw, dh); } catch (err) {}
+              try {
+                drawVisualMediaWithFilter(ctx, el, cs.filter, dx, dy, dw, dh);
+              } catch (err) {}
             } else if (tag === 'svg') {
               ctx.restore();
               paintSvgElement(ctx, win, el, dx, dy, dw, dh, r.width, r.height, alpha);
@@ -4771,8 +5327,10 @@
         dopPushStep('Loading FFmpeg WASM AAC encoder...', { state: 'spinning' });
         const mb = await loadMediabunnyWithFfmpegAac();
 
-        if (doc.fonts && doc.fonts.ready) {
-          try { await Promise.race([doc.fonts.ready, new Promise(r => setTimeout(r, 300))]); } catch (e) {}
+        dopPushStep('Syncing & preloading custom web fonts...', { state: 'spinning' });
+        const loadedFamilies = await syncAndLoadIframeFonts(doc);
+        if (loadedFamilies.length > 0) {
+          dopPushStep(`Fonts: ${loadedFamilies.slice(0, 4).join(', ')}`, { indent: true, state: 'checked' });
         }
 
         // Pre-probe Safari hardware H.264 profile/level support for exact outW x outH @ fps
@@ -4856,13 +5414,7 @@
           pWin.__startOfflineClock();
         }
 
-        const startOverlayEl = doc.getElementById('start-overlay');
-        const btnPlayEl = doc.getElementById('btn-play');
-        if (startOverlayEl && !startOverlayEl.classList.contains('hidden')) {
-          try { startOverlayEl.click(); } catch (e) {}
-        } else if (btnPlayEl && (btnPlayEl.textContent || '').includes('เล่น')) {
-          try { btnPlayEl.click(); } catch (e) {}
-        }
+        autoTriggerIframePlay(doc);
 
         dopStatusLabel.textContent = `กำลังเรนเดอร์ภาพ ${fps}.0 FPS แท้...`;
         dopPushStep('Encoding 60 FPS video frames (00:00.0)...', { state: 'spinning' });
