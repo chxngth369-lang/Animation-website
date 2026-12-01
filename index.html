@@ -3887,7 +3887,10 @@
 
       function getCachedTextLines(node, sharedRange, textLineCache) {
         const raw = node.nodeValue || '';
-        if (!raw.trim()) return [];
+        const firstIdx = raw.search(/\S/);
+        if (firstIdx < 0) return [];
+        let lastIdx = raw.length - 1;
+        while (lastIdx > firstIdx && /\s/.test(raw[lastIdx])) lastIdx--;
 
         const parentEl = node.parentElement;
         const pRect = parentEl ? parentEl.getBoundingClientRect() : { width: 0, height: 0 };
@@ -3904,49 +3907,58 @@
 
         const lines = [];
         try {
-          sharedRange.selectNodeContents(node);
+          sharedRange.setStart(node, firstIdx);
+          sharedRange.setEnd(node, lastIdx + 1);
           const rects = sharedRange.getClientRects();
           if (rects.length <= 1) {
-            const r = rects[0] || pRect;
-            const trimmed = raw.replace(/\s+/g, ' ').trim();
+            const r = rects[0] || sharedRange.getBoundingClientRect() || pRect;
+            const trimmed = raw.slice(firstIdx, lastIdx + 1).replace(/\s+/g, ' ').trim();
             if (trimmed && r.width > 0) {
               lines.push({ text: trimmed, left: r.left, top: r.top, width: r.width, height: r.height });
             }
           } else {
             let curLine = '';
             let curTop = null;
-            let curLeft = 0;
-            let curRight = 0;
+            let curLeft = Infinity;
+            let curRight = -Infinity;
             let curHeight = 0;
-            for (let i = 0; i < raw.length; i++) {
+            for (let i = firstIdx; i <= lastIdx; i++) {
+              const ch = raw[i];
+              if (/\s/.test(ch)) {
+                if (curLine && !curLine.endsWith(' ')) curLine += ' ';
+                continue;
+              }
               sharedRange.setStart(node, i);
               sharedRange.setEnd(node, i + 1);
               const cr = sharedRange.getBoundingClientRect();
               if (cr.width === 0 && cr.height === 0) {
-                curLine += raw[i];
+                curLine += ch;
                 continue;
               }
-              if (curTop === null || Math.abs(cr.top - curTop) <= cr.height * 0.55) {
+              if (curTop === null || Math.abs(cr.top - curTop) <= Math.max(cr.height, curHeight) * 0.6) {
                 if (curTop === null) {
                   curTop = cr.top;
-                  curLeft = cr.left;
                   curHeight = cr.height;
                 }
+                curLeft = Math.min(curLeft, cr.left);
                 curRight = Math.max(curRight, cr.right);
-                curLine += raw[i];
+                curHeight = Math.max(curHeight, cr.height);
+                curLine += ch;
               } else {
-                const t = curLine.replace(/\s+/g, ' ').trim();
-                if (t) lines.push({ text: t, left: curLeft, top: curTop, width: curRight - curLeft, height: curHeight });
-                curLine = raw[i];
+                const t = curLine.trim();
+                if (t && Number.isFinite(curLeft)) {
+                  lines.push({ text: t, left: curLeft, top: curTop, width: Math.max(1, curRight - curLeft), height: curHeight });
+                }
+                curLine = ch;
                 curTop = cr.top;
                 curLeft = cr.left;
                 curRight = cr.right;
                 curHeight = cr.height;
               }
             }
-            const lastT = curLine.replace(/\s+/g, ' ').trim();
-            if (lastT && curTop !== null) {
-              lines.push({ text: lastT, left: curLeft, top: curTop, width: curRight - curLeft, height: curHeight });
+            const lastT = curLine.trim();
+            if (lastT && curTop !== null && Number.isFinite(curLeft)) {
+              lines.push({ text: lastT, left: curLeft, top: curTop, width: Math.max(1, curRight - curLeft), height: curHeight });
             }
           }
         } catch (err) {}
@@ -3965,9 +3977,22 @@
         return lines;
       }
 
-      function drawCachedTextRun(ctx, doc, spriteCache, str, cs, x, y, w, h, scale, alpha) {
+      function resolveTextClipGradientBg(el, win) {
+        let cur = el;
+        for (let depth = 0; cur && cur.nodeType === 1 && depth < 3; depth++, cur = cur.parentElement) {
+          const c = win.getComputedStyle(cur);
+          if ((c.webkitBackgroundClip === 'text' || c.backgroundClip === 'text') && c.backgroundImage && c.backgroundImage !== 'none') {
+            return c.backgroundImage;
+          }
+        }
+        return '';
+      }
+
+      function drawCachedTextRun(ctx, doc, caches, str, cs, parentEl, x, y, w, h, scale, alpha) {
         if (!str || alpha <= 0.01) return;
         try {
+          const spriteCache = caches.spriteCache;
+          const win = doc.defaultView;
           const fontSize = (parseFloat(cs.fontSize) || 14) * scale;
           if (fontSize < 2) return;
 
@@ -3978,20 +4003,28 @@
           const strokeCol = strokeW > 0.2 ? (cs.webkitTextStrokeColor || '#0f172a') : '';
           const hasDropShadow = Boolean(cs.textShadow && cs.textShadow !== 'none');
           const hasMultiOutlineShadow = hasDropShadow && !strokeCol && splitTopLevelCommas(cs.textShadow).length >= 4;
-          const color = cs.color || '#000000';
 
-          const key = `${str}|${Math.round(fontSize * 2)}|${fontWeight}|${color}|${Math.round(strokeW * 2)}|${strokeCol}|${hasDropShadow ? 1 : 0}|${hasMultiOutlineShadow ? 1 : 0}`;
+          let color = (cs.webkitTextFillColor && !isTransparentColor(cs.webkitTextFillColor))
+            ? cs.webkitTextFillColor
+            : (cs.color || '#000000');
+          const textGradBg = (isTransparentColor(color) || cs.webkitBackgroundClip === 'text' || cs.backgroundClip === 'text')
+            ? resolveTextClipGradientBg(parentEl, win)
+            : '';
+
+          if (isTransparentColor(color) && !textGradBg) return;
+
+          const key = `${str}|${Math.round(fontSize * 2)}|${fontWeight}|${color}|${textGradBg}|${Math.round(strokeW * 2)}|${strokeCol}|${hasDropShadow ? 1 : 0}|${hasMultiOutlineShadow ? 1 : 0}`;
           let sprite = spriteCache.get(key);
 
           if (!sprite) {
-            const pad = Math.ceil(Math.max(strokeW * 2, 10 * scale) + 6);
+            const pad = Math.ceil(Math.max(strokeW * 2, 12 * scale) + 8);
             const sc = document.createElement('canvas');
             const sctx = sc.getContext('2d');
             const fontSpec = `${fontStyle} ${fontWeight} ${fontSize.toFixed(1)}px ${fontFamily}`;
             sctx.font = fontSpec;
             const measuredW = Math.ceil(sctx.measureText(str).width);
             sc.width = Math.max(4, measuredW + pad * 2);
-            sc.height = Math.max(4, Math.ceil(fontSize * 1.45) + pad * 2);
+            sc.height = Math.max(4, Math.ceil(fontSize * 1.55) + pad * 2);
 
             sctx.font = fontSpec;
             sctx.textBaseline = 'middle';
@@ -4024,7 +4057,12 @@
               sctx.restore();
             }
 
-            sctx.fillStyle = color;
+            if (textGradBg) {
+              const gFill = parseCssGradientFill(sctx, textGradBg, drawX, 0, Math.max(8, measuredW), sc.height, caches.gradCache);
+              sctx.fillStyle = gFill || '#fde047';
+            } else {
+              sctx.fillStyle = color;
+            }
             sctx.fillText(str, drawX, drawY);
 
             sprite = { canvas: sc, pad, textW: measuredW };
@@ -4039,6 +4077,172 @@
           ctx.drawImage(sprite.canvas, centeredX, centeredY);
           ctx.globalAlpha = prevAlpha;
         } catch (e) {}
+      }
+
+      // Direct Synchronous Vector SVG Renderer (prevents standalone 300x150 viewport stretching on full-bleed callout SVGs!)
+      function paintSvgElement(ctx, win, svgEl, dx, dy, dw, dh, cssW, cssH, baseAlpha) {
+        if (dw <= 0.5 || dh <= 0.5) return;
+        try {
+          let vbX = 0, vbY = 0, vbW = cssW || dw, vbH = cssH || dh;
+          const vbAttr = svgEl.getAttribute('viewBox');
+          if (vbAttr) {
+            const parts = vbAttr.trim().split(/[\s,]+/).map(Number);
+            if (parts.length === 4 && parts[2] > 0 && parts[3] > 0) {
+              [vbX, vbY, vbW, vbH] = parts;
+            }
+          } else {
+            const wAttr = svgEl.getAttribute('width');
+            const hAttr = svgEl.getAttribute('height');
+            if (wAttr && !wAttr.includes('%') && parseFloat(wAttr) > 0) vbW = parseFloat(wAttr);
+            if (hAttr && !hAttr.includes('%') && parseFloat(hAttr) > 0) vbH = parseFloat(hAttr);
+          }
+          if (vbW <= 0 || vbH <= 0) return;
+
+          const sx = dw / vbW;
+          const sy = dh / vbH;
+
+          ctx.save();
+          ctx.translate(dx, dy);
+          ctx.scale(sx, sy);
+          ctx.translate(-vbX, -vbY);
+
+          function resolvePaintVal(val, fallbackColor) {
+            if (!val || val === 'none' || val === 'transparent' || val === 'rgba(0, 0, 0, 0)') return null;
+            if (val === 'currentColor') return fallbackColor || '#ffffff';
+            if (val.startsWith('url(')) return null;
+            return val;
+          }
+
+          function walkSvgChild(node, inhAlpha) {
+            if (!node || node.nodeType !== 1) return;
+            const nCs = win.getComputedStyle(node);
+            if (nCs.display === 'none' || nCs.visibility === 'hidden') return;
+            const op = parseFloat(node.getAttribute('opacity') || nCs.opacity);
+            const curAlpha = inhAlpha * (Number.isNaN(op) ? 1 : op);
+            if (curAlpha <= 0.005) return;
+
+            const tName = node.tagName.toLowerCase();
+            if (tName === 'defs' || tName === 'style' || tName === 'title' || tName === 'desc') return;
+
+            ctx.save();
+            ctx.globalAlpha = curAlpha;
+
+            const tfAttr = node.getAttribute('transform');
+            if (tfAttr) {
+              const trMatch = tfAttr.match(/translate\(\s*([-\d.]+)(?:[\s,]+([-\d.]+))?\s*\)/);
+              if (trMatch) ctx.translate(parseFloat(trMatch[1]) || 0, parseFloat(trMatch[2]) || 0);
+              const rotMatch = tfAttr.match(/rotate\(\s*([-\d.]+)(?:[\s,]+([-\d.]+)[\s,]+([-\d.]+))?\s*\)/);
+              if (rotMatch) {
+                const ang = ((parseFloat(rotMatch[1]) || 0) * Math.PI) / 180;
+                const rcx = parseFloat(rotMatch[2]) || 0;
+                const rcy = parseFloat(rotMatch[3]) || 0;
+                ctx.translate(rcx, rcy);
+                ctx.rotate(ang);
+                ctx.translate(-rcx, -rcy);
+              }
+              const scMatch = tfAttr.match(/scale\(\s*([-\d.]+)(?:[\s,]+([-\d.]+))?\s*\)/);
+              if (scMatch) {
+                const s1 = parseFloat(scMatch[1]) || 1;
+                const s2 = scMatch[2] !== undefined ? parseFloat(scMatch[2]) : s1;
+                ctx.scale(s1, s2);
+              }
+            }
+
+            if (tName === 'g' || tName === 'svg') {
+              for (let ch = node.firstElementChild; ch; ch = ch.nextElementSibling) {
+                walkSvgChild(ch, curAlpha);
+              }
+              ctx.restore();
+              return;
+            }
+
+            const curColor = nCs.color || '#ffffff';
+            const fillRaw = node.getAttribute('fill') || nCs.fill || (tName === 'line' || tName === 'polyline' ? 'none' : '#000000');
+            const strokeRaw = node.getAttribute('stroke') || nCs.stroke || 'none';
+            const fillCol = resolvePaintVal(fillRaw, curColor);
+            const strokeCol = resolvePaintVal(strokeRaw, curColor);
+            const strokeW = parseFloat(node.getAttribute('stroke-width') || nCs.strokeWidth) || 1;
+            const dashRaw = node.getAttribute('stroke-dasharray') || nCs.strokeDasharray;
+
+            ctx.lineWidth = strokeW;
+            ctx.lineCap = node.getAttribute('stroke-linecap') || nCs.strokeLinecap || 'round';
+            ctx.lineJoin = node.getAttribute('stroke-linejoin') || nCs.strokeLinejoin || 'round';
+            if (dashRaw && dashRaw !== 'none') {
+              const dNums = dashRaw.split(/[\s,]+/).map(parseFloat).filter(n => Number.isFinite(n) && n >= 0);
+              if (dNums.length) ctx.setLineDash(dNums);
+            }
+
+            if (tName === 'path') {
+              const dStr = node.getAttribute('d');
+              if (dStr && typeof window.Path2D === 'function') {
+                const p2d = new Path2D(dStr);
+                if (fillCol) { ctx.fillStyle = fillCol; ctx.fill(p2d); }
+                if (strokeCol && strokeW > 0) { ctx.strokeStyle = strokeCol; ctx.stroke(p2d); }
+              }
+            } else {
+              let hasPath = false;
+              ctx.beginPath();
+              if (tName === 'line') {
+                const x1 = parseFloat(node.getAttribute('x1')) || 0;
+                const y1 = parseFloat(node.getAttribute('y1')) || 0;
+                const x2 = parseFloat(node.getAttribute('x2')) || 0;
+                const y2 = parseFloat(node.getAttribute('y2')) || 0;
+                ctx.moveTo(x1, y1);
+                ctx.lineTo(x2, y2);
+                hasPath = true;
+              } else if (tName === 'polyline' || tName === 'polygon') {
+                const pts = (node.getAttribute('points') || '').trim().split(/[\s,]+/).map(Number);
+                if (pts.length >= 4) {
+                  ctx.moveTo(pts[0], pts[1]);
+                  for (let pi = 2; pi + 1 < pts.length; pi += 2) {
+                    ctx.lineTo(pts[pi], pts[pi + 1]);
+                  }
+                  if (tName === 'polygon') ctx.closePath();
+                  hasPath = true;
+                }
+              } else if (tName === 'circle') {
+                const cx = parseFloat(node.getAttribute('cx')) || 0;
+                const cy = parseFloat(node.getAttribute('cy')) || 0;
+                const rr = parseFloat(node.getAttribute('r')) || 0;
+                if (rr > 0) {
+                  ctx.arc(cx, cy, rr, 0, Math.PI * 2);
+                  hasPath = true;
+                }
+              } else if (tName === 'ellipse') {
+                const cx = parseFloat(node.getAttribute('cx')) || 0;
+                const cy = parseFloat(node.getAttribute('cy')) || 0;
+                const rx = parseFloat(node.getAttribute('rx')) || 0;
+                const ry = parseFloat(node.getAttribute('ry')) || 0;
+                if (rx > 0 && ry > 0) {
+                  ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+                  hasPath = true;
+                }
+              } else if (tName === 'rect') {
+                const rx0 = parseFloat(node.getAttribute('x')) || 0;
+                const ry0 = parseFloat(node.getAttribute('y')) || 0;
+                const rw0 = parseFloat(node.getAttribute('width')) || 0;
+                const rh0 = parseFloat(node.getAttribute('height')) || 0;
+                const rad = parseFloat(node.getAttribute('rx')) || 0;
+                if (rw0 > 0 && rh0 > 0) {
+                  traceRoundedRect(ctx, rx0, ry0, rw0, rh0, String(rad));
+                  hasPath = true;
+                }
+              }
+              if (hasPath) {
+                if (fillCol && tName !== 'line') { ctx.fillStyle = fillCol; ctx.fill(); }
+                if (strokeCol && strokeW > 0) { ctx.strokeStyle = strokeCol; ctx.stroke(); }
+              }
+            }
+            ctx.restore();
+          }
+
+          for (let ch = svgEl.firstElementChild; ch; ch = ch.nextElementSibling) {
+            walkSvgChild(ch, baseAlpha);
+          }
+          ctx.restore();
+        } catch (e) {
+          try { ctx.restore(); } catch (err) {}
+        }
       }
 
       function paintRotatedElement(ctx, doc, el, cs, sx, sy, scaleX, scaleY, alpha, caches) {
@@ -4176,10 +4380,13 @@
             ctx.save();
             ctx.globalAlpha = alpha;
 
+            const isTextClipGrad = (cs.webkitBackgroundClip === 'text' || cs.backgroundClip === 'text');
             const bgCol = cs.backgroundColor;
             const bgImg = cs.backgroundImage;
-            const hasBgCol = !isTransparentColor(bgCol);
-            const gradFill = (bgImg && bgImg !== 'none') ? parseCssGradientFill(ctx, bgImg, dx, dy, dw, dh, caches.gradCache) : null;
+            const hasBgCol = !isTransparentColor(bgCol) && !isTextClipGrad;
+            const gradFill = (!isTextClipGrad && bgImg && bgImg !== 'none')
+              ? parseCssGradientFill(ctx, bgImg, dx, dy, dw, dh, caches.gradCache)
+              : null;
 
             if (hasBgCol || gradFill) {
               traceRoundedRect(ctx, dx, dy, dw, dh, cs.borderRadius);
@@ -4193,34 +4400,42 @@
               }
             }
 
-            const bw = parseFloat(cs.borderTopWidth) || 0;
-            if (bw > 0 && cs.borderTopStyle !== 'none' && !isTransparentColor(cs.borderTopColor)) {
+            const bt = (cs.borderTopStyle !== 'none' && !isTransparentColor(cs.borderTopColor)) ? (parseFloat(cs.borderTopWidth) || 0) : 0;
+            const br = (cs.borderRightStyle !== 'none' && !isTransparentColor(cs.borderRightColor)) ? (parseFloat(cs.borderRightWidth) || 0) : 0;
+            const bb = (cs.borderBottomStyle !== 'none' && !isTransparentColor(cs.borderBottomColor)) ? (parseFloat(cs.borderBottomWidth) || 0) : 0;
+            const bl = (cs.borderLeftStyle !== 'none' && !isTransparentColor(cs.borderLeftColor)) ? (parseFloat(cs.borderLeftWidth) || 0) : 0;
+
+            if (bt > 0 && bt === br && bt === bb && bt === bl) {
               traceRoundedRect(ctx, dx, dy, dw, dh, cs.borderRadius);
-              ctx.lineWidth = Math.max(1, bw * scaleFont);
+              ctx.lineWidth = Math.max(1, bt * scaleFont);
               ctx.strokeStyle = cs.borderTopColor;
               ctx.stroke();
+            } else {
+              if (bt > 0) {
+                ctx.fillStyle = cs.borderTopColor;
+                ctx.fillRect(dx, dy, dw, Math.max(1, bt * scaleY));
+              }
+              if (bb > 0) {
+                const bbh = Math.max(1, bb * scaleY);
+                ctx.fillStyle = cs.borderBottomColor;
+                ctx.fillRect(dx, dy + dh - bbh, dw, bbh);
+              }
+              if (bl > 0) {
+                ctx.fillStyle = cs.borderLeftColor;
+                ctx.fillRect(dx, dy, Math.max(1, bl * scaleX), dh);
+              }
+              if (br > 0) {
+                const brw = Math.max(1, br * scaleX);
+                ctx.fillStyle = cs.borderRightColor;
+                ctx.fillRect(dx + dw - brw, dy, brw, dh);
+              }
             }
 
             if (tag === 'canvas' || tag === 'img' || tag === 'video') {
               try { ctx.drawImage(el, dx, dy, dw, dh); } catch (err) {}
             } else if (tag === 'svg') {
-              const svgKey = `svg|${el.outerHTML.length}|${Math.round(dw)}|${cs.color}`;
-              let cachedImg = caches.spriteCache.get(svgKey);
-              if (!cachedImg) {
-                try {
-                  const clone = el.cloneNode(true);
-                  clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
-                  const url = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(clone.outerHTML.replace(/currentColor/g, cs.color || '#ffffff'));
-                  const img = new Image();
-                  img.src = url;
-                  caches.spriteCache.set(svgKey, img);
-                  cachedImg = img;
-                } catch (e) {}
-              }
-              if (cachedImg && cachedImg.complete && cachedImg.naturalWidth > 0) {
-                try { ctx.drawImage(cachedImg, dx, dy, dw, dh); } catch (e) {}
-              }
               ctx.restore();
+              paintSvgElement(ctx, win, el, dx, dy, dw, dh, r.width, r.height, alpha);
               if (isClipped) ctx.restore();
               return;
             }
@@ -4241,9 +4456,10 @@
                 drawCachedTextRun(
                   ctx,
                   doc,
-                  caches.spriteCache,
+                  caches,
                   str,
                   cs,
+                  el,
                   (ln.left - sx) * scaleX,
                   (ln.top - sy) * scaleY,
                   ln.width * scaleX,
