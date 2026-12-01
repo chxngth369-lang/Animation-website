@@ -1255,17 +1255,139 @@
       position: absolute;
       inset: 0 auto 0 0;
       width: 0%;
-      background: linear-gradient(90deg, rgba(255, 255, 255, 0.10), rgba(186, 230, 253, 0.28));
-      transition: width 0.18s linear;
+      background: linear-gradient(90deg, rgba(255, 255, 255, 0.12), rgba(125, 211, 252, 0.36), rgba(255, 255, 255, 0.22));
+      transition: width 0.36s cubic-bezier(0.22, 1, 0.36, 1);
       pointer-events: none;
+      overflow: hidden;
     }
 
-    .dop-dna-canvas {
-      width: 34px;
-      height: 18px;
-      flex-shrink: 0;
+    .dop-status-fill::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.32) 50%, transparent 100%);
+      transform: translate3d(-100%, 0, 0);
+      animation: dopPillShimmer 2.1s infinite ease-in-out;
+    }
+
+    @keyframes dopPillShimmer {
+      0% { transform: translate3d(-100%, 0, 0); }
+      100% { transform: translate3d(180%, 0, 0); }
+    }
+
+    /* GPU-Composited 3D Braided DNA Double-Helix (runs 60/120Hz on GPU thread without JS!) */
+    .dop-dna-helix {
       position: relative;
       z-index: 1;
+      width: 54px;
+      height: 24px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-shrink: 0;
+      padding: 0 2px;
+    }
+
+    .dna-col {
+      position: relative;
+      width: 4px;
+      height: 22px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .dna-rung {
+      position: absolute;
+      width: 1.5px;
+      height: 14px;
+      border-radius: 2px;
+      background: linear-gradient(180deg, rgba(255,255,255,0.65), rgba(125,211,252,0.55));
+      animation: dnaRungScale 1.3s ease-in-out infinite;
+      animation-delay: var(--d, 0s);
+      will-change: transform, opacity;
+    }
+
+    .dna-dot {
+      position: absolute;
+      width: 4.6px;
+      height: 4.6px;
+      border-radius: 50%;
+      will-change: transform, opacity;
+    }
+
+    .dna-dot.strand-a {
+      background: #ffffff;
+      box-shadow: 0 0 7px rgba(255, 255, 255, 0.85);
+      animation: dnaWaveA 1.3s ease-in-out infinite;
+      animation-delay: var(--d, 0s);
+    }
+
+    .dna-dot.strand-b {
+      background: #7dd3fc;
+      box-shadow: 0 0 6px rgba(56, 189, 248, 0.75);
+      animation: dnaWaveB 1.3s ease-in-out infinite;
+      animation-delay: var(--d, 0s);
+    }
+
+    @keyframes dnaWaveA {
+      0%, 100% { transform: translate3d(0, -7px, 0) scale(0.95); opacity: 0.92; }
+      25%      { transform: translate3d(0, 0px, 0) scale(1.32); opacity: 1; }
+      50%      { transform: translate3d(0, 7px, 0) scale(0.95); opacity: 0.92; }
+      75%      { transform: translate3d(0, 0px, 0) scale(0.58); opacity: 0.38; }
+    }
+
+    @keyframes dnaWaveB {
+      0%, 100% { transform: translate3d(0, 7px, 0) scale(0.95); opacity: 0.88; }
+      25%      { transform: translate3d(0, 0px, 0) scale(0.58); opacity: 0.36; }
+      50%      { transform: translate3d(0, -7px, 0) scale(0.95); opacity: 0.88; }
+      75%      { transform: translate3d(0, 0px, 0) scale(1.28); opacity: 1; }
+    }
+
+    @keyframes dnaRungScale {
+      0%, 50%, 100% { transform: scaleY(1); opacity: 0.52; }
+      25%, 75%      { transform: scaleY(0.08); opacity: 0.14; }
+    }
+
+    /* GPU Odometer Rolling Digit Reel for Frame & Timecode Numbers */
+    .odo-wrap {
+      display: inline-flex;
+      align-items: baseline;
+      font-variant-numeric: tabular-nums;
+      white-space: pre;
+    }
+
+    .odo-ch {
+      display: inline-block;
+      line-height: 1.25em;
+      height: 1.25em;
+    }
+
+    .odo-slot {
+      display: inline-block;
+      position: relative;
+      height: 1.25em;
+      line-height: 1.25em;
+      width: 0.63em;
+      overflow: hidden;
+      vertical-align: top;
+      mask-image: linear-gradient(180deg, transparent 0%, #000 16%, #000 84%, transparent 100%);
+      -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 16%, #000 84%, transparent 100%);
+    }
+
+    .odo-strip {
+      display: block;
+      will-change: transform;
+      transform: translate3d(0, 0%, 0);
+      transition: transform 0.34s cubic-bezier(0.20, 0.95, 0.30, 1);
+    }
+
+    .odo-strip > i {
+      display: block;
+      height: 1.25em;
+      line-height: 1.25em;
+      font-style: normal;
+      text-align: center;
     }
 
     .dop-status-text {
@@ -1928,7 +2050,17 @@
 
               <div class="dop-status-pill">
                 <div class="dop-status-fill" id="dopStatusFill"></div>
-                <canvas class="dop-dna-canvas" id="dopDnaCanvas" width="68" height="36"></canvas>
+                <div class="dop-dna-helix" id="dopDnaCanvas" aria-hidden="true">
+                  <span class="dna-col" style="--d:0s"><i class="dna-rung"></i><b class="dna-dot strand-a"></b><b class="dna-dot strand-b"></b></span>
+                  <span class="dna-col" style="--d:-0.14s"><i class="dna-rung"></i><b class="dna-dot strand-a"></b><b class="dna-dot strand-b"></b></span>
+                  <span class="dna-col" style="--d:-0.28s"><i class="dna-rung"></i><b class="dna-dot strand-a"></b><b class="dna-dot strand-b"></b></span>
+                  <span class="dna-col" style="--d:-0.42s"><i class="dna-rung"></i><b class="dna-dot strand-a"></b><b class="dna-dot strand-b"></b></span>
+                  <span class="dna-col" style="--d:-0.56s"><i class="dna-rung"></i><b class="dna-dot strand-a"></b><b class="dna-dot strand-b"></b></span>
+                  <span class="dna-col" style="--d:-0.70s"><i class="dna-rung"></i><b class="dna-dot strand-a"></b><b class="dna-dot strand-b"></b></span>
+                  <span class="dna-col" style="--d:-0.84s"><i class="dna-rung"></i><b class="dna-dot strand-a"></b><b class="dna-dot strand-b"></b></span>
+                  <span class="dna-col" style="--d:-0.98s"><i class="dna-rung"></i><b class="dna-dot strand-a"></b><b class="dna-dot strand-b"></b></span>
+                  <span class="dna-col" style="--d:-1.12s"><i class="dna-rung"></i><b class="dna-dot strand-a"></b><b class="dna-dot strand-b"></b></span>
+                </div>
                 <span class="dop-status-text" id="dopStatusLabel">กำลังประมวลผลวิดีโอ...</span>
               </div>
 
@@ -2073,8 +2205,6 @@
       const dopMetaLine = document.getElementById('dopMetaLine');
       const dopPipCanvas = document.getElementById('dopPipCanvas');
       const dopPipCtx = dopPipCanvas.getContext('2d');
-      const dopDnaCanvas = document.getElementById('dopDnaCanvas');
-      const dopDnaCtx = dopDnaCanvas.getContext('2d');
       const dopStatusFill = document.getElementById('dopStatusFill');
       const dopStatusLabel = document.getElementById('dopStatusLabel');
       const dopLogList = document.getElementById('dopLogList');
@@ -2162,37 +2292,87 @@
       let supportedCodecInfo = { mimeType: '', ext: 'mp4', label: '' };
 
       // =====================================================================
-      // DOPAMINE PROCESSING ANIMATION CONTROLLER (DNA WAVE + DOF BLUR LOGS)
+      // DOPAMINE PROCESSING ANIMATION CONTROLLER (GPU 3D DNA + ODOMETER REELS)
       // =====================================================================
-      let dopDnaRafId = 0;
       let dopLogEntries = [];
+      const DIGIT_STRIP_HTML = '<i>0</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i>';
 
-      function renderDopDnaLoop(now) {
-        if (dopamineHud.hidden) return;
-        dopDnaRafId = requestAnimationFrame(renderDopDnaLoop);
-        const w = dopDnaCanvas.width;
-        const h = dopDnaCanvas.height;
-        const t = now * 0.009;
-        dopDnaCtx.clearRect(0, 0, w, h);
-        const dots = 8;
-        for (let i = 0; i < dots; i++) {
-          const x = 6 + i * ((w - 12) / (dots - 1));
-          const off = Math.sin(t + i * 0.85) * (h * 0.30);
-          dopDnaCtx.fillStyle = 'rgba(255, 255, 255, 0.95)';
-          dopDnaCtx.beginPath();
-          dopDnaCtx.arc(x, h / 2 + off, 2.3, 0, Math.PI * 2);
-          dopDnaCtx.fill();
+      function setAnimatedNumberText(el, str) {
+        if (!el) return;
+        if (!/\d/.test(str)) {
+          if (el.dataset.odoSig) {
+            delete el.dataset.odoSig;
+            el._odoStrips = null;
+            el._odoVals = null;
+          }
+          if (el.textContent !== str) el.textContent = str;
+          return;
+        }
 
-          dopDnaCtx.fillStyle = 'rgba(186, 230, 253, 0.65)';
-          dopDnaCtx.beginPath();
-          dopDnaCtx.arc(x, h / 2 - off, 2.1, 0, Math.PI * 2);
-          dopDnaCtx.fill();
+        const sig = str.replace(/\d/g, '#');
+        if (el.dataset.odoSig !== sig || !el._odoStrips) {
+          el.dataset.odoSig = sig;
+          const wrap = document.createElement('span');
+          wrap.className = 'odo-wrap';
+          const strips = [];
+          const vals = [];
+          let buf = '';
+          for (let i = 0; i < str.length; i++) {
+            const code = str.charCodeAt(i);
+            if (code >= 48 && code <= 57) {
+              if (buf) {
+                const chSpan = document.createElement('span');
+                chSpan.className = 'odo-ch';
+                chSpan.textContent = buf;
+                wrap.appendChild(chSpan);
+                buf = '';
+              }
+              const d = code - 48;
+              const slot = document.createElement('span');
+              slot.className = 'odo-slot';
+              const strip = document.createElement('span');
+              strip.className = 'odo-strip';
+              strip.innerHTML = DIGIT_STRIP_HTML;
+              strip.style.transform = `translate3d(0, -${d * 10}%, 0)`;
+              slot.appendChild(strip);
+              wrap.appendChild(slot);
+              strips.push(strip);
+              vals.push(d);
+            } else {
+              buf += str[i];
+            }
+          }
+          if (buf) {
+            const chSpan = document.createElement('span');
+            chSpan.className = 'odo-ch';
+            chSpan.textContent = buf;
+            wrap.appendChild(chSpan);
+          }
+          el.textContent = '';
+          el.appendChild(wrap);
+          el._odoStrips = strips;
+          el._odoVals = vals;
+          return;
+        }
+
+        const strips = el._odoStrips;
+        const vals = el._odoVals;
+        let dIdx = 0;
+        for (let i = 0; i < str.length; i++) {
+          const code = str.charCodeAt(i);
+          if (code >= 48 && code <= 57) {
+            const d = code - 48;
+            if (vals[dIdx] !== d && strips[dIdx]) {
+              vals[dIdx] = d;
+              strips[dIdx].style.transform = `translate3d(0, -${d * 10}%, 0)`;
+            }
+            dIdx++;
+          }
         }
       }
 
       function refreshDopLogDom() {
         const total = dopLogEntries.length;
-        // Keep last 8 rows in DOM so scrolling & progressive Depth-of-Field blur stay silky-smooth at 60 FPS
         const startIdx = Math.max(0, total - 8);
         const visible = dopLogEntries.slice(startIdx);
 
@@ -2229,32 +2409,41 @@
               iconEl.dataset.iconKind = 'spin';
               iconEl.innerHTML = '<span class="dop-spinner-arc"></span>';
             }
-          } else if (entry.state === 'done-unlock') {
-            if (iconEl.dataset.iconKind !== 'unlock') {
-              iconEl.dataset.iconKind = 'unlock';
-              iconEl.innerHTML = SVG_UNLOCK;
-            }
-          } else if (entry.indent) {
-            if (iconEl.dataset.iconKind !== 'arrow') {
-              iconEl.dataset.iconKind = 'arrow';
-              iconEl.innerHTML = SVG_ARROW;
+            if (entry.animatedDigits) {
+              setAnimatedNumberText(textEl, entry.text);
+            } else if (textEl.textContent !== entry.text) {
+              delete textEl.dataset.odoSig;
+              textEl._odoStrips = null;
+              textEl.textContent = entry.text;
             }
           } else {
-            if (iconEl.dataset.iconKind !== 'check') {
-              iconEl.dataset.iconKind = 'check';
-              iconEl.innerHTML = SVG_CHECK;
+            if (entry.state === 'done-unlock') {
+              if (iconEl.dataset.iconKind !== 'unlock') {
+                iconEl.dataset.iconKind = 'unlock';
+                iconEl.innerHTML = SVG_UNLOCK;
+              }
+            } else if (entry.indent) {
+              if (iconEl.dataset.iconKind !== 'arrow') {
+                iconEl.dataset.iconKind = 'arrow';
+                iconEl.innerHTML = SVG_ARROW;
+              }
+            } else {
+              if (iconEl.dataset.iconKind !== 'check') {
+                iconEl.dataset.iconKind = 'check';
+                iconEl.innerHTML = SVG_CHECK;
+              }
             }
-          }
-
-          if (textEl.textContent !== entry.text) {
-            textEl.textContent = entry.text;
+            if (textEl.dataset.odoSig || textEl.textContent !== entry.text) {
+              delete textEl.dataset.odoSig;
+              textEl._odoStrips = null;
+              textEl.textContent = entry.text;
+            }
           }
         });
       }
 
       let nextDopStepId = 1;
       function dopPushStep(text, opts = {}) {
-        // Mark any previous spinning step as completed ✓ automatically
         for (let i = 0; i < dopLogEntries.length; i++) {
           if (dopLogEntries[i].state === 'spinning') {
             dopLogEntries[i].state = 'checked';
@@ -2264,6 +2453,7 @@
           id: nextDopStepId++,
           text,
           indent: Boolean(opts.indent),
+          animatedDigits: Boolean(opts.animatedDigits),
           state: opts.state || 'spinning'
         };
         dopLogEntries.push(entry);
@@ -2271,12 +2461,20 @@
         return entry;
       }
 
-      function dopUpdateActiveStepText(newText) {
+      function dopUpdateActiveStepText(newText, useOdometer = false) {
         if (!dopLogEntries.length) return;
-        dopLogEntries[dopLogEntries.length - 1].text = newText;
+        const activeEntry = dopLogEntries[dopLogEntries.length - 1];
+        activeEntry.text = newText;
+        activeEntry.animatedDigits = useOdometer;
         const lastRow = dopLogList.lastElementChild;
         if (lastRow && lastRow.lastElementChild) {
-          lastRow.lastElementChild.textContent = newText;
+          if (useOdometer) {
+            setAnimatedNumberText(lastRow.lastElementChild, newText);
+          } else {
+            delete lastRow.lastElementChild.dataset.odoSig;
+            lastRow.lastElementChild._odoStrips = null;
+            lastRow.lastElementChild.textContent = newText;
+          }
         }
       }
 
@@ -2301,13 +2499,11 @@
         dopamineHud.classList.remove('minimized');
         dopRespringLayer.className = 'dop-respring-layer';
         dopSubTitle.textContent = modeTitle;
-        dopMetaLine.textContent = metaText;
+        setAnimatedNumberText(dopMetaLine, metaText);
         dopStatusLabel.textContent = 'กำลังเริ่มต้นเอนจิน...';
         dopStatusFill.style.width = '4%';
         dopStopBtn.disabled = false;
         dopamineHud.hidden = false;
-        if (dopDnaRafId) cancelAnimationFrame(dopDnaRafId);
-        dopDnaRafId = requestAnimationFrame(renderDopDnaLoop);
       }
 
       async function finishDopamineHudWithRespring() {
@@ -2318,7 +2514,6 @@
         dopPushStep('Done — พร้อมเปิดเล่นและดาวน์โหลดไฟล์ MP4', { state: 'done-unlock' });
 
         await new Promise(r => setTimeout(r, 240));
-        // Authentic Dopamine quick white flash -> brief OLED Respring wheel!
         dopRespringLayer.className = 'dop-respring-layer flash';
         await new Promise(r => setTimeout(r, 150));
         dopRespringLayer.className = 'dop-respring-layer oled';
@@ -2327,10 +2522,6 @@
       }
 
       function closeDopamineHud() {
-        if (dopDnaRafId) {
-          cancelAnimationFrame(dopDnaRafId);
-          dopDnaRafId = 0;
-        }
         dopamineHud.hidden = true;
         dopRespringLayer.className = 'dop-respring-layer';
       }
@@ -5458,7 +5649,7 @@
         );
         dopPushStep('Analyzing HTML5 & WebGL scene...', { state: 'spinning' });
 
-        recTimerText.textContent = 'กำลังเตรียมตัวเข้ารหัส FFmpeg AAC...';
+        setAnimatedNumberText(recTimerText, 'กำลังเตรียมตัวเข้ารหัส FFmpeg AAC...');
         dopStatusLabel.textContent = 'กำลังโหลดตัวเข้ารหัส FFmpeg AAC...';
         dopStatusFill.style.width = '10%';
         dopPushStep('Loading FFmpeg WASM AAC encoder...', { state: 'spinning' });
@@ -5565,7 +5756,7 @@
         }
 
         dopStatusLabel.textContent = `กำลังเรนเดอร์ภาพ ${fps}.0 FPS แท้...`;
-        dopPushStep('Encoding 60 FPS video frames (00:00.0)...', { state: 'spinning' });
+        dopPushStep('Encoding 60 FPS frames • 0000f (00:00.0)...', { state: 'spinning', animatedDigits: true });
 
         const dtMs = 1000 / fps;
         const frameDurSec = 1 / fps;
@@ -5589,16 +5780,23 @@
               break;
             }
 
-            if (frameIdx % 4 === 0) {
+            if (frameIdx % 2 === 0) {
               const curSec = frameIdx / fps;
               const vidMs = curSec * 1000;
               const timeLabel = formatElapsed(vidMs);
+              const padFrame = String(frameIdx).padStart(4, '0');
 
-              recTimerText.textContent = hasKnownEnd
-                ? `${timeLabel} / ${formatElapsed(effectiveTargetSec * 1000)} (${fps}FPS)`
-                : `${timeLabel} (${fps}FPS)`;
+              setAnimatedNumberText(
+                recTimerText,
+                hasKnownEnd
+                  ? `${timeLabel} / ${formatElapsed(effectiveTargetSec * 1000)} (${fps}FPS)`
+                  : `${timeLabel} (${fps}FPS)`
+              );
 
-              dopMetaLine.textContent = `${outW} × ${outH} px • ${frameIdx} เฟรม (${timeLabel})`;
+              setAnimatedNumberText(
+                dopMetaLine,
+                `${outW} × ${outH} px • ${padFrame} เฟรม (${timeLabel})`
+              );
               dopPaintPipPreview(outCanvas);
 
               if (hasKnownEnd) {
@@ -5609,14 +5807,13 @@
                 dopStatusFill.style.width = `${pulsePct.toFixed(1)}%`;
               }
 
-              // Cascade a fresh blurred milestone row every 3 seconds of video so the Dopamine log scrolls organically!
               const bucketSec = Math.floor(curSec / 3) * 3;
               if (bucketSec >= lastMilestoneSec + 3) {
                 lastMilestoneSec = bucketSec;
-                dopUpdateActiveStepText(`Captured ${frameIdx} frames (${timeLabel}) ✓`);
-                dopPushStep(`Encoding 60 FPS video frames (${timeLabel})...`, { state: 'spinning' });
+                dopUpdateActiveStepText(`Captured ${frameIdx} frames (${timeLabel})`, false);
+                dopPushStep(`Encoding 60 FPS frames • ${padFrame}f (${timeLabel})...`, { state: 'spinning', animatedDigits: true });
               } else {
-                dopUpdateActiveStepText(`Encoding 60 FPS frames • ${frameIdx}f (${timeLabel})...`);
+                dopUpdateActiveStepText(`Encoding 60 FPS frames • ${padFrame}f (${timeLabel})...`, true);
               }
 
               await new Promise(r => setTimeout(r, 0));
@@ -5635,7 +5832,7 @@
           let hasAudioSignal = false;
 
           if (audioSource) {
-            recTimerText.textContent = 'กำลังเข้ารหัสเสียง FFmpeg AAC...';
+            setAnimatedNumberText(recTimerText, 'กำลังเข้ารหัสเสียง FFmpeg AAC...');
             dopStatusLabel.textContent = 'กำลังสังเคราะห์และเข้ารหัสเสียง AAC...';
             dopStatusFill.style.width = '88%';
             dopPushStep('Synthesizing Web Audio 48kHz graph...', { state: 'spinning' });
@@ -5645,7 +5842,7 @@
             if (typeof pWin.__renderOfflineAudioBuffer === 'function') {
               renderedBuf = await raceWithTimeout(
                 pWin.__renderOfflineAudioBuffer(totalDurSec, 48000),
-                8000
+                12000
               ).catch(() => null);
             }
 
@@ -5665,7 +5862,7 @@
             audioSource.close();
           }
 
-          recTimerText.textContent = 'กำลังปิดผนึกไฟล์ MP4...';
+          setAnimatedNumberText(recTimerText, 'กำลังปิดผนึกไฟล์ MP4...');
           dopStatusLabel.textContent = 'กำลังรวมแทร็กภาพและเสียงเข้าไฟล์ MP4...';
           dopStatusFill.style.width = '96%';
           dopPushStep('Muxing fast-start MP4 container...', { state: 'spinning' });
@@ -5696,7 +5893,7 @@
           outputContent.hidden = false;
           downloadVideoBtn.textContent = 'ดาวน์โหลดไฟล์ .mp4';
           downloadVideoBtn.dataset.outDim = `${outW}x${outH}`;
-          recTimerText.textContent = `เสร็จสิ้น 100% (${videoDurSec}s)`;
+          setAnimatedNumberText(recTimerText, `เสร็จสิ้น 100% (${videoDurSec}s)`);
           showNotice('เรนเดอร์ไฟล์วิดีโอ MP4 (60.0 FPS + เสียงสังเคราะห์ FFmpeg AAC) เสร็จสมบูรณ์! เปิดฟังและดาวน์โหลดด้านล่างได้เลย', 'info');
           setTimeout(() => {
             try { outputContent.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (e) {}
@@ -5875,9 +6072,9 @@
             const elapsedSec = elapsed / 1000;
             const tStr = formatElapsed(elapsed);
             if (liveTargetSec > 0) {
-              recTimerText.textContent = `${tStr} / ${formatElapsed(liveTargetSec * 1000)}`;
+              setAnimatedNumberText(recTimerText, `${tStr} / ${formatElapsed(liveTargetSec * 1000)}`);
             } else {
-              recTimerText.textContent = tStr;
+              setAnimatedNumberText(recTimerText, tStr);
             }
 
             if (liveCheckEnded && liveCheckEnded(elapsedSec)) {
@@ -5886,7 +6083,7 @@
             }
 
             if (!dopamineHud.hidden) {
-              dopMetaLine.textContent = `${cropInfo.outW} × ${cropInfo.outH} px • เวลา ${tStr}`;
+              setAnimatedNumberText(dopMetaLine, `${cropInfo.outW} × ${cropInfo.outH} px • เวลา ${tStr}`);
               if (liveTargetSec > 0) {
                 const p = Math.min(94, 10 + (elapsed / (liveTargetSec * 1000)) * 84);
                 dopStatusFill.style.width = `${p.toFixed(1)}%`;
@@ -5897,10 +6094,10 @@
               const bSec = Math.floor((elapsed / 1000) / 3) * 3;
               if (bSec >= lastLiveBucket + 3) {
                 lastLiveBucket = bSec;
-                dopUpdateActiveStepText(`Captured segment up to ${tStr}`);
-                dopPushStep(`Recording live frames & audio (${tStr})...`, { state: 'spinning' });
+                dopUpdateActiveStepText(`Captured segment up to ${tStr}`, false);
+                dopPushStep(`Recording live frames & audio (${tStr})...`, { state: 'spinning', animatedDigits: true });
               } else {
-                dopUpdateActiveStepText(`Recording live frames & audio (${tStr})...`);
+                dopUpdateActiveStepText(`Recording live frames & audio (${tStr})...`, true);
               }
             }
           }, 100);
