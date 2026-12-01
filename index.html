@@ -1349,43 +1349,60 @@
       25%, 75%      { transform: scaleY(0.08); opacity: 0.14; }
     }
 
-    /* GPU Odometer Rolling Digit Reel for Frame & Timecode Numbers */
+    /* GPU 2-Row Forward-Only Rolling Digit Slot (never sticks halfway or rewinds 9->0!) */
+    @keyframes odoRollA {
+      from { transform: translate3d(0, 0%, 0); }
+      to   { transform: translate3d(0, -50%, 0); }
+    }
+
+    @keyframes odoRollB {
+      from { transform: translate3d(0, 0%, 0); }
+      to   { transform: translate3d(0, -50%, 0); }
+    }
+
     .odo-wrap {
       display: inline-flex;
-      align-items: baseline;
+      align-items: center;
       font-variant-numeric: tabular-nums;
       white-space: pre;
+      vertical-align: bottom;
     }
 
     .odo-ch {
       display: inline-block;
-      line-height: 1.25em;
-      height: 1.25em;
+      height: 1.24em;
+      line-height: 1.24em;
     }
 
     .odo-slot {
       display: inline-block;
       position: relative;
-      height: 1.25em;
-      line-height: 1.25em;
-      width: 0.63em;
+      height: 1.24em;
+      line-height: 1.24em;
+      width: 0.62em;
       overflow: hidden;
-      vertical-align: top;
-      mask-image: linear-gradient(180deg, transparent 0%, #000 16%, #000 84%, transparent 100%);
-      -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 16%, #000 84%, transparent 100%);
+      vertical-align: bottom;
     }
 
-    .odo-strip {
+    .odo-pair {
       display: block;
+      width: 100%;
+      transform: translate3d(0, -50%, 0);
       will-change: transform;
-      transform: translate3d(0, 0%, 0);
-      transition: transform 0.34s cubic-bezier(0.20, 0.95, 0.30, 1);
     }
 
-    .odo-strip > i {
+    .odo-pair.roll-a {
+      animation: odoRollA 0.14s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    .odo-pair.roll-b {
+      animation: odoRollB 0.14s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    .odo-pair > i {
       display: block;
-      height: 1.25em;
-      line-height: 1.25em;
+      height: 1.24em;
+      line-height: 1.24em;
       font-style: normal;
       text-align: center;
     }
@@ -2295,14 +2312,13 @@
       // DOPAMINE PROCESSING ANIMATION CONTROLLER (GPU 3D DNA + ODOMETER REELS)
       // =====================================================================
       let dopLogEntries = [];
-      const DIGIT_STRIP_HTML = '<i>0</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i>';
 
       function setAnimatedNumberText(el, str) {
         if (!el) return;
         if (!/\d/.test(str)) {
           if (el.dataset.odoSig) {
             delete el.dataset.odoSig;
-            el._odoStrips = null;
+            el._odoPairs = null;
             el._odoVals = null;
           }
           if (el.textContent !== str) el.textContent = str;
@@ -2310,11 +2326,13 @@
         }
 
         const sig = str.replace(/\d/g, '#');
-        if (el.dataset.odoSig !== sig || !el._odoStrips) {
+        const nowMs = performance.now();
+
+        if (el.dataset.odoSig !== sig || !el._odoPairs) {
           el.dataset.odoSig = sig;
           const wrap = document.createElement('span');
           wrap.className = 'odo-wrap';
-          const strips = [];
+          const pairs = [];
           const vals = [];
           let buf = '';
           for (let i = 0; i < str.length; i++) {
@@ -2327,16 +2345,20 @@
                 wrap.appendChild(chSpan);
                 buf = '';
               }
-              const d = code - 48;
+              const d = str[i];
               const slot = document.createElement('span');
               slot.className = 'odo-slot';
-              const strip = document.createElement('span');
-              strip.className = 'odo-strip';
-              strip.innerHTML = DIGIT_STRIP_HTML;
-              strip.style.transform = `translate3d(0, -${d * 10}%, 0)`;
-              slot.appendChild(strip);
+              const pair = document.createElement('span');
+              pair.className = 'odo-pair';
+              const topI = document.createElement('i');
+              const botI = document.createElement('i');
+              topI.textContent = d;
+              botI.textContent = d;
+              pair.appendChild(topI);
+              pair.appendChild(botI);
+              slot.appendChild(pair);
               wrap.appendChild(slot);
-              strips.push(strip);
+              pairs.push({ pair, topI, botI, toggle: false, lastMs: 0 });
               vals.push(d);
             } else {
               buf += str[i];
@@ -2350,21 +2372,34 @@
           }
           el.textContent = '';
           el.appendChild(wrap);
-          el._odoStrips = strips;
+          el._odoPairs = pairs;
           el._odoVals = vals;
           return;
         }
 
-        const strips = el._odoStrips;
+        const pairs = el._odoPairs;
         const vals = el._odoVals;
         let dIdx = 0;
         for (let i = 0; i < str.length; i++) {
           const code = str.charCodeAt(i);
           if (code >= 48 && code <= 57) {
-            const d = code - 48;
-            if (vals[dIdx] !== d && strips[dIdx]) {
+            const d = str[i];
+            const prev = vals[dIdx];
+            if (prev !== d && pairs[dIdx]) {
+              const pObj = pairs[dIdx];
               vals[dIdx] = d;
-              strips[dIdx].style.transform = `translate3d(0, -${d * 10}%, 0)`;
+              if (nowMs - pObj.lastMs >= 115) {
+                pObj.topI.textContent = prev;
+                pObj.botI.textContent = d;
+                pObj.toggle = !pObj.toggle;
+                pObj.pair.className = pObj.toggle ? 'odo-pair roll-a' : 'odo-pair roll-b';
+                pObj.lastMs = nowMs;
+              } else {
+                // Ultra-fast trailing digit: snap directly to resting -50% so it never freezes mid-roll!
+                pObj.topI.textContent = d;
+                pObj.botI.textContent = d;
+                pObj.pair.className = 'odo-pair';
+              }
             }
             dIdx++;
           }
@@ -5763,6 +5798,7 @@
         const maxFrames = hasKnownEnd ? Math.max(1, Math.round(effectiveTargetSec * fps)) : fps * 7200;
         let frameIdx = 0;
         let lastMilestoneSec = 0;
+        let lastHudUpdateMs = 0;
 
         try {
           while (frameIdx < maxFrames && !offlineStopRequested) {
@@ -5780,8 +5816,13 @@
               break;
             }
 
-            if (frameIdx % 2 === 0) {
-              const curSec = frameIdx / fps;
+            const nowWall = performance.now();
+            const bucketSec = Math.floor(curSecNow / 3) * 3;
+            const hitMilestone = bucketSec >= lastMilestoneSec + 3;
+
+            if (hitMilestone || (nowWall - lastHudUpdateMs >= 110)) {
+              lastHudUpdateMs = nowWall;
+              const curSec = curSecNow;
               const vidMs = curSec * 1000;
               const timeLabel = formatElapsed(vidMs);
               const padFrame = String(frameIdx).padStart(4, '0');
@@ -5807,8 +5848,7 @@
                 dopStatusFill.style.width = `${pulsePct.toFixed(1)}%`;
               }
 
-              const bucketSec = Math.floor(curSec / 3) * 3;
-              if (bucketSec >= lastMilestoneSec + 3) {
+              if (hitMilestone) {
                 lastMilestoneSec = bucketSec;
                 dopUpdateActiveStepText(`Captured ${frameIdx} frames (${timeLabel})`, false);
                 dopPushStep(`Encoding 60 FPS frames • ${padFrame}f (${timeLabel})...`, { state: 'spinning', animatedDigits: true });
