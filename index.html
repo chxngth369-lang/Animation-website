@@ -2931,6 +2931,23 @@
             outW = roundEven(sw * mult, 34, 3840);
             outH = roundEven(sh * mult, 34, 3840);
           }
+          // Snap near-standard 9:16, 16:9, 1:1, and 4:5 sizes (e.g. 1080x1918 -> 1080x1920) & align to mod-4 for Safari VideoToolbox
+          const stdPairs = scaleMode === 'auto1080'
+            ? [[1080, 1920], [1920, 1080], [1080, 1080], [1080, 1350]]
+            : [[720, 1280], [1280, 720], [720, 720], [720, 900]];
+          let snapped = false;
+          for (const [tw, th] of stdPairs) {
+            if (Math.abs(outW - tw) <= 14 && Math.abs(outH - th) <= 14) {
+              outW = tw;
+              outH = th;
+              snapped = true;
+              break;
+            }
+          }
+          if (!snapped) {
+            outW = Math.max(36, Math.min(3840, Math.round(outW / 4) * 4));
+            outH = Math.max(36, Math.min(3840, Math.round(outH / 4) * 4));
+          }
         }
 
         return {
@@ -3713,99 +3730,133 @@
         return parts;
       }
 
+      function safeAddGradientStop(grad, rawStop, fallbackOffset) {
+        if (!rawStop) return false;
+        let s = rawStop.trim();
+        if (!s || /^(circle|ellipse|closest-|farthest-|at\s|from\s|in\s)/i.test(s)) return false;
+
+        let offset = fallbackOffset;
+        // Strip optional trailing length/percentage token(s), e.g. "rgba(...) 0% 50%" or "#fff 12px"
+        const pctMatch = s.match(/^(.*?)\s+([\d.]+)%(?:\s+[\d.]+%)?$/);
+        if (pctMatch && pctMatch[1].trim()) {
+          s = pctMatch[1].trim();
+          offset = Math.max(0, Math.min(1, parseFloat(pctMatch[2]) / 100));
+        } else {
+          const pxMatch = s.match(/^(.*?)\s+-?[\d.]+(?:px|em|rem|vh|vw)(?:\s+-?[\d.]+(?:px|em|rem|vh|vw))?$/i);
+          if (pxMatch && pxMatch[1].trim()) {
+            s = pxMatch[1].trim();
+          }
+        }
+
+        try {
+          grad.addColorStop(Math.max(0, Math.min(1, Number.isFinite(offset) ? offset : 0)), s);
+          return true;
+        } catch (e) {
+          return false;
+        }
+      }
+
       function parseCssGradientFill(ctx, bgImage, x, y, w, h, gradCache) {
         if (!bgImage || bgImage === 'none') return null;
+        if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(w) || !Number.isFinite(h) || w <= 0 || h <= 0) {
+          return null;
+        }
         const key = `${bgImage}|${Math.round(x)}|${Math.round(y)}|${Math.round(w)}|${Math.round(h)}`;
         if (gradCache.has(key)) return gradCache.get(key);
 
         let result = null;
-        if (bgImage.includes('linear-gradient(')) {
-          const start = bgImage.indexOf('linear-gradient(') + 16;
-          let depth = 1;
-          let end = start;
-          while (end < bgImage.length && depth > 0) {
-            if (bgImage[end] === '(') depth++;
-            else if (bgImage[end] === ')') depth--;
-            end++;
-          }
-          const inner = bgImage.slice(start, end - 1);
-          const args = splitTopLevelCommas(inner);
-          if (args.length >= 2) {
-            let angleDeg = 180;
-            let stopStartIdx = 0;
-            const first = args[0];
-            if (/deg$/i.test(first)) {
-              angleDeg = parseFloat(first);
-              stopStartIdx = 1;
-            } else if (/^to\s+/i.test(first)) {
-              const dir = first.toLowerCase();
-              if (dir.includes('right') && dir.includes('bottom')) angleDeg = 135;
-              else if (dir.includes('right') && dir.includes('top')) angleDeg = 45;
-              else if (dir.includes('left') && dir.includes('bottom')) angleDeg = 225;
-              else if (dir.includes('left') && dir.includes('top')) angleDeg = 315;
-              else if (dir.includes('right')) angleDeg = 90;
-              else if (dir.includes('left')) angleDeg = 270;
-              else if (dir.includes('top')) angleDeg = 0;
-              else angleDeg = 180;
-              stopStartIdx = 1;
+        try {
+          if (bgImage.includes('linear-gradient(')) {
+            const idxFn = bgImage.indexOf('linear-gradient(');
+            const start = idxFn + 16;
+            let depth = 1;
+            let end = start;
+            while (end < bgImage.length && depth > 0) {
+              if (bgImage[end] === '(') depth++;
+              else if (bgImage[end] === ')') depth--;
+              end++;
             }
-
-            const rad = ((angleDeg - 90) * Math.PI) / 180;
-            const cx = x + w / 2;
-            const cy = y + h / 2;
-            const halfLen = (Math.abs(w * Math.cos(rad)) + Math.abs(h * Math.sin(rad))) / 2;
-            const grad = ctx.createLinearGradient(
-              cx - Math.cos(rad) * halfLen,
-              cy - Math.sin(rad) * halfLen,
-              cx + Math.cos(rad) * halfLen,
-              cy + Math.sin(rad) * halfLen
-            );
-
-            const stops = args.slice(stopStartIdx);
-            stops.forEach((st, idx) => {
-              const m = st.match(/^(.*?)\s+([\d.]+)%$/);
-              if (m) {
-                grad.addColorStop(Math.max(0, Math.min(1, parseFloat(m[2]) / 100)), m[1].trim());
-              } else {
-                grad.addColorStop(stops.length > 1 ? idx / (stops.length - 1) : 0, st.trim());
+            const inner = bgImage.slice(start, end - 1);
+            const args = splitTopLevelCommas(inner);
+            if (args.length >= 2) {
+              let angleDeg = 180;
+              let stopStartIdx = 0;
+              const first = args[0];
+              if (/deg$/i.test(first)) {
+                angleDeg = parseFloat(first) || 180;
+                stopStartIdx = 1;
+              } else if (/turn$/i.test(first)) {
+                angleDeg = (parseFloat(first) || 0) * 360;
+                stopStartIdx = 1;
+              } else if (/rad$/i.test(first)) {
+                angleDeg = ((parseFloat(first) || 0) * 180) / Math.PI;
+                stopStartIdx = 1;
+              } else if (/^(to\s+|in\s+)/i.test(first)) {
+                const dir = first.toLowerCase();
+                if (dir.includes('right') && dir.includes('bottom')) angleDeg = 135;
+                else if (dir.includes('right') && dir.includes('top')) angleDeg = 45;
+                else if (dir.includes('left') && dir.includes('bottom')) angleDeg = 225;
+                else if (dir.includes('left') && dir.includes('top')) angleDeg = 315;
+                else if (dir.includes('right')) angleDeg = 90;
+                else if (dir.includes('left')) angleDeg = 270;
+                else if (dir.includes('top')) angleDeg = 0;
+                else angleDeg = 180;
+                stopStartIdx = 1;
               }
+
+              const rad = ((angleDeg - 90) * Math.PI) / 180;
+              const cx = x + w / 2;
+              const cy = y + h / 2;
+              const halfLen = Math.max(1, (Math.abs(w * Math.cos(rad)) + Math.abs(h * Math.sin(rad))) / 2);
+              const grad = ctx.createLinearGradient(
+                cx - Math.cos(rad) * halfLen,
+                cy - Math.sin(rad) * halfLen,
+                cx + Math.cos(rad) * halfLen,
+                cy + Math.sin(rad) * halfLen
+              );
+
+              const stops = args.slice(stopStartIdx);
+              let added = 0;
+              stops.forEach((st, idx) => {
+                const defOff = stops.length > 1 ? idx / (stops.length - 1) : 0;
+                if (safeAddGradientStop(grad, st, defOff)) added++;
+              });
+              if (added >= 2) result = grad;
+            }
+          } else if (bgImage.includes('radial-gradient(')) {
+            const start = bgImage.indexOf('radial-gradient(') + 16;
+            let depth = 1;
+            let end = start;
+            while (end < bgImage.length && depth > 0) {
+              if (bgImage[end] === '(') depth++;
+              else if (bgImage[end] === ')') depth--;
+              end++;
+            }
+            const inner = bgImage.slice(start, end - 1);
+            const args = splitTopLevelCommas(inner);
+            let stopIdx = 0;
+            let cx = x + w * 0.5;
+            let cy = y + h * 0.5;
+            if (args[0] && /^(circle|ellipse|closest-|farthest-|at\s|in\s)/i.test(args[0])) {
+              const atMatch = args[0].match(/at\s+([\d.]+)%?\s+([\d.]+)%?/i);
+              if (atMatch) {
+                cx = x + (parseFloat(atMatch[1]) / 100) * w;
+                cy = y + (parseFloat(atMatch[2]) / 100) * h;
+              }
+              stopIdx = 1;
+            }
+            const rOuter = Math.max(1, Math.max(w, h) * 0.68);
+            const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, rOuter);
+            const stops = args.slice(stopIdx);
+            let added = 0;
+            stops.forEach((st, idx) => {
+              const defOff = stops.length > 1 ? idx / (stops.length - 1) : 0;
+              if (safeAddGradientStop(grad, st, defOff)) added++;
             });
-            result = grad;
+            if (added >= 2) result = grad;
           }
-        } else if (bgImage.includes('radial-gradient(')) {
-          const start = bgImage.indexOf('radial-gradient(') + 16;
-          let depth = 1;
-          let end = start;
-          while (end < bgImage.length && depth > 0) {
-            if (bgImage[end] === '(') depth++;
-            else if (bgImage[end] === ')') depth--;
-            end++;
-          }
-          const inner = bgImage.slice(start, end - 1);
-          const args = splitTopLevelCommas(inner);
-          let stopIdx = 0;
-          let cx = x + w * 0.5;
-          let cy = y + h * 0.5;
-          if (args[0] && /at\s+/i.test(args[0])) {
-            const atMatch = args[0].match(/at\s+([\d.]+)%?\s+([\d.]+)%?/i);
-            if (atMatch) {
-              cx = x + (parseFloat(atMatch[1]) / 100) * w;
-              cy = y + (parseFloat(atMatch[2]) / 100) * h;
-            }
-            stopIdx = 1;
-          }
-          const rOuter = Math.max(w, h) * 0.68;
-          const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, rOuter);
-          const stops = args.slice(stopIdx);
-          stops.forEach((st, idx) => {
-            const m = st.match(/^(.*?)\s+([\d.]+)%$/);
-            if (m) {
-              grad.addColorStop(Math.max(0, Math.min(1, parseFloat(m[2]) / 100)), m[1].trim());
-            } else {
-              grad.addColorStop(stops.length > 1 ? idx / (stops.length - 1) : 0, st.trim());
-            }
-          });
-          result = grad;
+        } catch (e) {
+          result = null;
         }
 
         if (gradCache.size > 160) gradCache.clear();
@@ -3916,141 +3967,147 @@
 
       function drawCachedTextRun(ctx, doc, spriteCache, str, cs, x, y, w, h, scale, alpha) {
         if (!str || alpha <= 0.01) return;
-        const fontSize = (parseFloat(cs.fontSize) || 14) * scale;
-        if (fontSize < 2) return;
+        try {
+          const fontSize = (parseFloat(cs.fontSize) || 14) * scale;
+          if (fontSize < 2) return;
 
-        const fontWeight = cs.fontWeight || '400';
-        const fontStyle = cs.fontStyle || 'normal';
-        const fontFamily = cs.fontFamily || 'sans-serif';
-        const strokeW = (parseFloat(cs.webkitTextStrokeWidth) || 0) * scale;
-        const strokeCol = strokeW > 0.2 ? (cs.webkitTextStrokeColor || '#0f172a') : '';
-        const hasDropShadow = Boolean(cs.textShadow && cs.textShadow !== 'none');
-        const hasMultiOutlineShadow = hasDropShadow && !strokeCol && splitTopLevelCommas(cs.textShadow).length >= 4;
-        const color = cs.color || '#000000';
+          const fontWeight = cs.fontWeight || '400';
+          const fontStyle = cs.fontStyle || 'normal';
+          const fontFamily = cs.fontFamily || 'sans-serif';
+          const strokeW = (parseFloat(cs.webkitTextStrokeWidth) || 0) * scale;
+          const strokeCol = strokeW > 0.2 ? (cs.webkitTextStrokeColor || '#0f172a') : '';
+          const hasDropShadow = Boolean(cs.textShadow && cs.textShadow !== 'none');
+          const hasMultiOutlineShadow = hasDropShadow && !strokeCol && splitTopLevelCommas(cs.textShadow).length >= 4;
+          const color = cs.color || '#000000';
 
-        const key = `${str}|${Math.round(fontSize * 2)}|${fontWeight}|${color}|${Math.round(strokeW * 2)}|${strokeCol}|${hasDropShadow ? 1 : 0}|${hasMultiOutlineShadow ? 1 : 0}`;
-        let sprite = spriteCache.get(key);
+          const key = `${str}|${Math.round(fontSize * 2)}|${fontWeight}|${color}|${Math.round(strokeW * 2)}|${strokeCol}|${hasDropShadow ? 1 : 0}|${hasMultiOutlineShadow ? 1 : 0}`;
+          let sprite = spriteCache.get(key);
 
-        if (!sprite) {
-          const pad = Math.ceil(Math.max(strokeW * 2, 10 * scale) + 6);
-          const sc = doc.createElement('canvas');
-          const sctx = sc.getContext('2d');
-          const fontSpec = `${fontStyle} ${fontWeight} ${fontSize.toFixed(1)}px ${fontFamily}`;
-          sctx.font = fontSpec;
-          const measuredW = Math.ceil(sctx.measureText(str).width);
-          sc.width = Math.max(4, measuredW + pad * 2);
-          sc.height = Math.max(4, Math.ceil(fontSize * 1.45) + pad * 2);
+          if (!sprite) {
+            const pad = Math.ceil(Math.max(strokeW * 2, 10 * scale) + 6);
+            const sc = document.createElement('canvas');
+            const sctx = sc.getContext('2d');
+            const fontSpec = `${fontStyle} ${fontWeight} ${fontSize.toFixed(1)}px ${fontFamily}`;
+            sctx.font = fontSpec;
+            const measuredW = Math.ceil(sctx.measureText(str).width);
+            sc.width = Math.max(4, measuredW + pad * 2);
+            sc.height = Math.max(4, Math.ceil(fontSize * 1.45) + pad * 2);
 
-          sctx.font = fontSpec;
-          sctx.textBaseline = 'middle';
-          sctx.textAlign = 'left';
-          const drawX = pad;
-          const drawY = sc.height / 2;
+            sctx.font = fontSpec;
+            sctx.textBaseline = 'middle';
+            sctx.textAlign = 'left';
+            const drawX = pad;
+            const drawY = sc.height / 2;
 
-          if (strokeCol || hasMultiOutlineShadow) {
-            const effStrokeW = strokeCol ? strokeW : Math.max(2.5, 4.8 * scale);
-            const effStrokeCol = strokeCol || '#0e0c14';
-            sctx.lineJoin = 'round';
-            sctx.lineCap = 'round';
-            sctx.miterLimit = 2;
-            if (hasDropShadow) {
+            if (strokeCol || hasMultiOutlineShadow) {
+              const effStrokeW = strokeCol ? strokeW : Math.max(2.5, 4.8 * scale);
+              const effStrokeCol = strokeCol || '#0e0c14';
+              sctx.lineJoin = 'round';
+              sctx.lineCap = 'round';
+              sctx.miterLimit = 2;
+              if (hasDropShadow) {
+                sctx.save();
+                sctx.globalAlpha = 0.42;
+                sctx.lineWidth = effStrokeW + 1.5 * scale;
+                sctx.strokeStyle = '#090d16';
+                sctx.strokeText(str, drawX, drawY + 2.2 * scale);
+                sctx.restore();
+              }
+              sctx.lineWidth = effStrokeW;
+              sctx.strokeStyle = effStrokeCol;
+              sctx.strokeText(str, drawX, drawY);
+            } else if (hasDropShadow) {
               sctx.save();
-              sctx.globalAlpha = 0.42;
-              sctx.lineWidth = effStrokeW + 1.5 * scale;
-              sctx.strokeStyle = '#090d16';
-              sctx.strokeText(str, drawX, drawY + 2.2 * scale);
+              sctx.globalAlpha = 0.45;
+              sctx.fillStyle = '#090d16';
+              sctx.fillText(str, drawX, drawY + 1.8 * scale);
               sctx.restore();
             }
-            sctx.lineWidth = effStrokeW;
-            sctx.strokeStyle = effStrokeCol;
-            sctx.strokeText(str, drawX, drawY);
-          } else if (hasDropShadow) {
-            sctx.save();
-            sctx.globalAlpha = 0.45;
-            sctx.fillStyle = '#090d16';
-            sctx.fillText(str, drawX, drawY + 1.8 * scale);
-            sctx.restore();
+
+            sctx.fillStyle = color;
+            sctx.fillText(str, drawX, drawY);
+
+            sprite = { canvas: sc, pad, textW: measuredW };
+            if (spriteCache.size > 450) spriteCache.clear();
+            spriteCache.set(key, sprite);
           }
 
-          sctx.fillStyle = color;
-          sctx.fillText(str, drawX, drawY);
-
-          sprite = { canvas: sc, pad, textW: measuredW };
-          if (spriteCache.size > 450) spriteCache.clear();
-          spriteCache.set(key, sprite);
-        }
-
-        const prevAlpha = ctx.globalAlpha;
-        ctx.globalAlpha = alpha;
-        const centeredX = x + (w - sprite.textW) * 0.5 - sprite.pad;
-        const centeredY = y + h * 0.5 - sprite.canvas.height * 0.5;
-        ctx.drawImage(sprite.canvas, centeredX, centeredY);
-        ctx.globalAlpha = prevAlpha;
+          const prevAlpha = ctx.globalAlpha;
+          ctx.globalAlpha = alpha;
+          const centeredX = x + (w - sprite.textW) * 0.5 - sprite.pad;
+          const centeredY = y + h * 0.5 - sprite.canvas.height * 0.5;
+          ctx.drawImage(sprite.canvas, centeredX, centeredY);
+          ctx.globalAlpha = prevAlpha;
+        } catch (e) {}
       }
 
       function paintRotatedElement(ctx, doc, el, cs, sx, sy, scaleX, scaleY, alpha, caches) {
-        const win = doc.defaultView;
-        const tf = cs.transform;
-        if (!tf || tf === 'none') return false;
-        const m = tf.match(/matrix\(([^)]+)\)/);
-        if (!m) return false;
-        const vals = m[1].split(',').map(Number);
-        if (vals.length < 6) return false;
-        const [a, b, c, d] = vals;
-        if (Math.abs(b) < 0.01 && Math.abs(c) < 0.01) return false;
+        try {
+          const tf = cs.transform;
+          if (!tf || tf === 'none') return false;
+          const m = tf.match(/matrix\(([^)]+)\)/);
+          if (!m) return false;
+          const vals = m[1].split(',').map(Number);
+          if (vals.length < 6) return false;
+          const [a, b, c, d] = vals;
+          if (Math.abs(b) < 0.01 && Math.abs(c) < 0.01) return false;
 
-        const w = el.offsetWidth;
-        const h = el.offsetHeight;
-        if (w < 2 || h < 2) return true;
+          const w = el.offsetWidth;
+          const h = el.offsetHeight;
+          if (w < 2 || h < 2) return true;
 
-        const r = el.getBoundingClientRect();
-        const centerX = ((r.left + r.width * 0.5) - sx) * scaleX;
-        const centerY = ((r.top + r.height * 0.5) - sy) * scaleY;
+          const r = el.getBoundingClientRect();
+          const centerX = ((r.left + r.width * 0.5) - sx) * scaleX;
+          const centerY = ((r.top + r.height * 0.5) - sy) * scaleY;
 
-        ctx.save();
-        ctx.globalAlpha = alpha;
-        ctx.translate(centerX, centerY);
-        ctx.scale(scaleX, scaleY);
-        ctx.transform(a, b, c, d, 0, 0);
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          ctx.translate(centerX, centerY);
+          ctx.scale(scaleX, scaleY);
+          ctx.transform(a, b, c, d, 0, 0);
 
-        const lx = -w / 2;
-        const ly = -h / 2;
-        const hasRadius = cs.borderRadius && cs.borderRadius !== '0px';
-        const bgCol = cs.backgroundColor;
-        const gradFill = parseCssGradientFill(ctx, cs.backgroundImage, lx, ly, w, h, caches.gradCache);
+          const lx = -w / 2;
+          const ly = -h / 2;
+          const hasRadius = cs.borderRadius && cs.borderRadius !== '0px';
+          const bgCol = cs.backgroundColor;
+          const gradFill = parseCssGradientFill(ctx, cs.backgroundImage, lx, ly, w, h, caches.gradCache);
 
-        if (!isTransparentColor(bgCol) || gradFill) {
-          traceRoundedRect(ctx, lx, ly, w, h, hasRadius ? cs.borderRadius : '0px');
-          if (!isTransparentColor(bgCol)) {
-            ctx.fillStyle = bgCol;
-            ctx.fill();
+          if (!isTransparentColor(bgCol) || gradFill) {
+            traceRoundedRect(ctx, lx, ly, w, h, hasRadius ? cs.borderRadius : '0px');
+            if (!isTransparentColor(bgCol)) {
+              ctx.fillStyle = bgCol;
+              ctx.fill();
+            }
+            if (gradFill) {
+              ctx.fillStyle = gradFill;
+              ctx.fill();
+            }
           }
-          if (gradFill) {
-            ctx.fillStyle = gradFill;
-            ctx.fill();
+
+          const bw = parseFloat(cs.borderTopWidth) || 0;
+          if (bw > 0 && cs.borderTopStyle !== 'none' && !isTransparentColor(cs.borderTopColor)) {
+            traceRoundedRect(ctx, lx, ly, w, h, hasRadius ? cs.borderRadius : '0px');
+            ctx.lineWidth = bw;
+            ctx.strokeStyle = cs.borderTopColor;
+            ctx.stroke();
           }
-        }
 
-        const bw = parseFloat(cs.borderTopWidth) || 0;
-        if (bw > 0 && cs.borderTopStyle !== 'none' && !isTransparentColor(cs.borderTopColor)) {
-          traceRoundedRect(ctx, lx, ly, w, h, hasRadius ? cs.borderRadius : '0px');
-          ctx.lineWidth = bw;
-          ctx.strokeStyle = cs.borderTopColor;
-          ctx.stroke();
-        }
+          const txt = (el.textContent || '').replace(/\s+/g, ' ').trim();
+          if (txt) {
+            const fSize = parseFloat(cs.fontSize) || 16;
+            ctx.font = `${cs.fontStyle || 'normal'} ${cs.fontWeight || '800'} ${fSize}px ${cs.fontFamily || 'sans-serif'}`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillStyle = cs.color || '#ef4444';
+            ctx.fillText(txt, 0, 1);
+          }
 
-        const txt = (el.textContent || '').replace(/\s+/g, ' ').trim();
-        if (txt) {
-          const fSize = parseFloat(cs.fontSize) || 16;
-          ctx.font = `${cs.fontStyle || 'normal'} ${cs.fontWeight || '800'} ${fSize}px ${cs.fontFamily || 'sans-serif'}`;
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
-          ctx.fillStyle = cs.color || '#ef4444';
-          ctx.fillText(txt, 0, 1);
+          ctx.restore();
+          return true;
+        } catch (e) {
+          try { ctx.restore(); } catch (err) {}
+          return false;
         }
-
-        ctx.restore();
-        return true;
       }
 
       function paintLiveDomScene(ctx, doc, caches, sx, sy, sw, sh, outW, outH, canvasOnly) {
@@ -4362,19 +4419,63 @@
         ]);
       }
 
-      // Load Mediabunny + @mediabunny/aac-encoder (FFmpeg libavcodec WASM AAC-LC polyfill for Safari/iPadOS!)
+      function loadScriptOnce(src) {
+        return new Promise((resolve, reject) => {
+          const s = document.createElement('script');
+          s.src = src;
+          s.async = true;
+          s.onload = () => resolve(true);
+          s.onerror = () => {
+            s.remove();
+            reject(new Error('Load script failed: ' + src));
+          };
+          document.head.appendChild(s);
+        });
+      }
+
+      // Load Mediabunny + @mediabunny/aac-encoder (singleton UMD bundles first so peer-dependency registration into globalThis.Mediabunny is 100% unified on Safari!)
       let cachedMediabunnyPromise = null;
       function loadMediabunnyWithFfmpegAac() {
         if (!cachedMediabunnyPromise) {
           cachedMediabunnyPromise = (async () => {
-            const mb = await import('https://cdn.jsdelivr.net/npm/mediabunny/+esm');
-            let nativeAac = false;
-            try {
-              nativeAac = await mb.canEncodeAudio('aac');
-            } catch (e) {
-              nativeAac = false;
+            let mb = window.Mediabunny || null;
+            if (!mb) {
+              try {
+                await loadScriptOnce('https://cdn.jsdelivr.net/npm/mediabunny/dist/bundles/mediabunny.min.js');
+                mb = window.Mediabunny || null;
+              } catch (e1) {
+                try {
+                  await loadScriptOnce('https://cdn.jsdelivr.net/npm/mediabunny/dist/bundles/mediabunny.js');
+                  mb = window.Mediabunny || null;
+                } catch (e2) {}
+              }
             }
-            if (!nativeAac) {
+
+            if (mb) {
+              let nativeAac = false;
+              try { nativeAac = await mb.canEncodeAudio('aac'); } catch (e) { nativeAac = false; }
+              if (!nativeAac) {
+                if (!window.MediabunnyAacEncoder) {
+                  try {
+                    await loadScriptOnce('https://cdn.jsdelivr.net/npm/@mediabunny/aac-encoder/dist/bundles/mediabunny-aac-encoder.min.js');
+                  } catch (e3) {
+                    try {
+                      await loadScriptOnce('https://cdn.jsdelivr.net/npm/@mediabunny/aac-encoder/dist/bundles/mediabunny-aac-encoder.js');
+                    } catch (e4) {}
+                  }
+                }
+                if (window.MediabunnyAacEncoder && typeof window.MediabunnyAacEncoder.registerAacEncoder === 'function') {
+                  window.MediabunnyAacEncoder.registerAacEncoder();
+                }
+              }
+              return mb;
+            }
+
+            // Fallback to ESM import if UMD script path ever changes
+            mb = await import('https://cdn.jsdelivr.net/npm/mediabunny/+esm');
+            let esmNativeAac = false;
+            try { esmNativeAac = await mb.canEncodeAudio('aac'); } catch (e) { esmNativeAac = false; }
+            if (!esmNativeAac) {
               const aacExt = await import('https://cdn.jsdelivr.net/npm/@mediabunny/aac-encoder/+esm');
               if (aacExt && typeof aacExt.registerAacEncoder === 'function') {
                 aacExt.registerAacEncoder();
@@ -4389,33 +4490,41 @@
         return cachedMediabunnyPromise;
       }
 
-      // Convert an iframe-realm AudioBuffer into a parent-window AudioBuffer so instanceof AudioBuffer succeeds in Mediabunny
+      // Convert an iframe-realm AudioBuffer into a parent-window AudioBuffer with Safari-valid sampleRate & finite samples
       function toParentRealmAudioBuffer(srcBuf, fallbackDurSec) {
-        const sr = (srcBuf && srcBuf.sampleRate) || 48000;
+        const rawSr = srcBuf && Number(srcBuf.sampleRate);
+        const sr = (rawSr === 44100 || rawSr === 48000) ? rawSr : 48000;
         const srcChannels = (srcBuf && srcBuf.numberOfChannels) || 2;
         const len = (srcBuf && srcBuf.length > 0)
-          ? srcBuf.length
+          ? Math.max(1024, Math.floor(srcBuf.length))
           : Math.max(1024, Math.ceil(Math.max(0.05, fallbackDurSec) * sr));
 
         let parentBuf = null;
-        if (typeof window.AudioBuffer === 'function') {
+        const OffCtor = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+        if (OffCtor) {
           try {
-            parentBuf = new window.AudioBuffer({ length: len, numberOfChannels: 2, sampleRate: sr });
+            const tmpCtx = new OffCtor(2, len, sr);
+            parentBuf = tmpCtx.createBuffer(2, len, sr);
           } catch (e) {
             parentBuf = null;
           }
         }
-        if (!parentBuf) {
-          const OffCtor = window.OfflineAudioContext || window.webkitOfflineAudioContext;
-          const tmpCtx = new OffCtor(2, len, sr);
-          parentBuf = tmpCtx.createBuffer(2, len, sr);
+        if (!parentBuf && typeof window.AudioBuffer === 'function') {
+          parentBuf = new window.AudioBuffer({ length: len, numberOfChannels: 2, sampleRate: sr });
         }
 
-        if (srcBuf && srcBuf.length > 0) {
+        if (srcBuf && srcBuf.length > 0 && parentBuf) {
           const ch0 = srcBuf.getChannelData(0);
           const ch1 = srcChannels > 1 ? srcBuf.getChannelData(1) : ch0;
-          parentBuf.getChannelData(0).set(ch0);
-          parentBuf.getChannelData(1).set(ch1);
+          const dst0 = parentBuf.getChannelData(0);
+          const dst1 = parentBuf.getChannelData(1);
+          const copyLen = Math.min(len, ch0.length);
+          for (let i = 0; i < copyLen; i++) {
+            const v0 = ch0[i];
+            const v1 = ch1[i];
+            dst0[i] = Number.isFinite(v0) ? v0 : 0;
+            dst1[i] = Number.isFinite(v1) ? v1 : 0;
+          }
         }
         return parentBuf;
       }
@@ -4450,9 +4559,32 @@
           try { await Promise.race([doc.fonts.ready, new Promise(r => setTimeout(r, 300))]); } catch (e) {}
         }
 
+        // Pre-probe Safari hardware H.264 profile/level support for exact outW x outH @ fps
+        let verifiedAvcCodec = null;
+        for (const cand of ['avc1.640033', 'avc1.64002a', 'avc1.4d002a', 'avc1.42e02a', 'avc1.42002a']) {
+          try {
+            const sup = await VideoEncoder.isConfigSupported({
+              codec: cand,
+              width: outW,
+              height: outH,
+              bitrate: bitrate,
+              framerate: fps
+            });
+            if (sup && sup.supported) {
+              verifiedAvcCodec = cand;
+              break;
+            }
+          } catch (e) {}
+        }
+
+        let aacSupported = false;
+        if (wantAudio) {
+          try { aacSupported = await mb.canEncodeAudio('aac'); } catch (e) { aacSupported = false; }
+        }
+
         dopPushStep('Configuring H.264 hardware pipeline', { state: 'checked' });
         dopPushStep(`Output: ${outW} × ${outH} px (${fps}.0 FPS CFR)`, { indent: true, state: 'checked' });
-        if (wantAudio) {
+        if (wantAudio && aacSupported) {
           dopPushStep('Audio: 48,000 Hz Stereo AAC-LC', { indent: true, state: 'checked' });
         }
 
@@ -4468,13 +4600,14 @@
           target
         });
 
-        const videoSource = new mb.CanvasSource(outCanvas, {
-          codec: 'avc',
-          bitrate: bitrate
-        });
+        const videoCfg = { codec: 'avc', bitrate: bitrate };
+        if (verifiedAvcCodec) {
+          videoCfg.fullCodecString = verifiedAvcCodec;
+        }
+        const videoSource = new mb.CanvasSource(outCanvas, videoCfg);
         output.addVideoTrack(videoSource, { frameRate: fps });
 
-        const audioSource = wantAudio
+        const audioSource = (wantAudio && aacSupported)
           ? new mb.AudioBufferSource({ codec: 'aac', bitrate: 128000 })
           : null;
         if (audioSource) {
