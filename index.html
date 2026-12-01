@@ -1744,17 +1744,24 @@
           <!-- Unlimited Duration -->
           <div class="field">
             <span class="label">ความยาววิดีโอ <span class="label-hint">(ไม่จำกัดเพดาน 30 วินาที)</span></span>
-            <div class="radio-group">
+            <div class="radio-group" style="grid-template-columns: 1fr;">
               <label class="radio-card">
-                <input type="radio" name="durationMode" value="manual" checked>
-                <span>กดหยุดเองได้ทุกเมื่อ</span>
+                <input type="radio" name="durationMode" value="autoend" checked>
+                <span>หยุดอัตโนมัติเมื่อคลิปจบ</span>
               </label>
-              <label class="radio-card">
-                <input type="radio" name="durationMode" value="timed">
-                <span>หยุดอัตโนมัติเมื่อครบเวลา</span>
-              </label>
+              <div class="grid-2" style="gap: var(--space-2);">
+                <label class="radio-card">
+                  <input type="radio" name="durationMode" value="manual">
+                  <span>กดหยุดเองได้ทุกเมื่อ</span>
+                </label>
+                <label class="radio-card">
+                  <input type="radio" name="durationMode" value="timed">
+                  <span>หยุดอัตโนมัติเมื่อครบเวลา</span>
+                </label>
+              </div>
             </div>
-            <div id="timedInputWrap" hidden>
+            <p class="helper-note" id="autoEndHint">ระบบจะตรวจจับจุดจบของแอนิเมชัน (Timeline / แถบเวลา / เสียงพากย์จบ) แล้วหยุดสร้างไฟล์ MP4 ให้อัตโนมัติ</p>
+            <div id="timedInputWrap" hidden style="margin-top: 8px;">
               <label class="label" for="durationInput">เวลาที่ต้องการบันทึก (วินาที — ใส่ 60, 100, 197 หรือกี่วินาทีก็ได้)</label>
               <input type="number" id="durationInput" class="input" value="100" min="1" max="86400" step="0.5">
             </div>
@@ -2035,6 +2042,7 @@
       const pickerBadge = document.getElementById('pickerBadge');
 
       const timedInputWrap = document.getElementById('timedInputWrap');
+      const autoEndHint = document.getElementById('autoEndHint');
       const durationInput = document.getElementById('durationInput');
       const fpsSelect = document.getElementById('fpsSelect');
       const bitrateSelect = document.getElementById('bitrateSelect');
@@ -3610,12 +3618,135 @@
         }
       });
 
+      let currentRawHtml = '';
+      let detectedClipDurationSec = 0;
+      let externalEndSignalFired = false;
+
+      window.addEventListener('message', e => {
+        const d = e && e.data;
+        if (
+          d === 'ANIMATION_ENDED' ||
+          d === 'VIDEO_ENDED' ||
+          (d && typeof d === 'object' && (d.type === 'ANIMATION_ENDED' || d.type === 'animation-ended' || d.event === 'ended'))
+        ) {
+          externalEndSignalFired = true;
+        }
+      });
+
+      function detectAnimationDurationSec(doc, rawHtml) {
+        // 1. Check timeline <input type="range" max="..."> (e.g. 97.42, 108, 120)
+        if (doc) {
+          const ranges = doc.querySelectorAll('input[type="range"]');
+          for (const r of ranges) {
+            const meta = `${r.id || ''} ${r.className || ''} ${r.getAttribute('aria-label') || ''}`;
+            if (/vol|gain|sound/i.test(meta)) continue;
+            const mx = parseFloat(r.getAttribute('max') || r.max);
+            if (Number.isFinite(mx) && mx >= 2 && mx <= 86400) {
+              return mx;
+            }
+          }
+        }
+        // 2. Check explicit JS duration constant in source HTML (e.g. TOTAL_DURATION = 97.42, var DUR = 196.2)
+        if (rawHtml) {
+          const m = rawHtml.match(/(?:const|let|var)\s+(?:TOTAL_DURATION|VIDEO_DURATION|ANIM_DURATION|DURATION|DUR|MAX_TIME|TOTAL_TIME)\s*=\s*(\d+(?:\.\d+)?)/);
+          if (m) {
+            const val = parseFloat(m[1]);
+            if (Number.isFinite(val) && val >= 2 && val <= 86400) {
+              return val;
+            }
+          }
+        }
+        // 3. Check <audio> element duration if loaded
+        if (doc) {
+          const audios = doc.querySelectorAll('audio');
+          for (const a of audios) {
+            if (Number.isFinite(a.duration) && a.duration >= 2 && a.duration <= 86400) {
+              return a.duration;
+            }
+          }
+          // 4. Check MM:SS / MM:SS readout text (e.g. "0:00 / 3:16" or "00:00 / 01:48")
+          const timeNodes = doc.querySelectorAll('#time-readout, #time-txt, .time-readout, [id*="time"]');
+          for (const tn of timeNodes) {
+            const tm = (tn.textContent || '').match(/\d+:\d{2}\s*\/\s*(\d+):(\d{2})/);
+            if (tm) {
+              const sec = parseInt(tm[1], 10) * 60 + parseInt(tm[2], 10);
+              if (sec >= 2 && sec <= 86400) return sec;
+            }
+          }
+        }
+        return 0;
+      }
+
+      function updateAutoEndHintUI() {
+        const mode = document.querySelector('input[name="durationMode"]:checked').value;
+        timedInputWrap.hidden = mode !== 'timed';
+        autoEndHint.hidden = mode !== 'autoend';
+        if (mode === 'autoend') {
+          if (detectedClipDurationSec > 0) {
+            autoEndHint.textContent = `ตรวจพบความยาวคลิปอัตโนมัติ: ${formatElapsed(detectedClipDurationSec * 1000)} (${detectedClipDurationSec} วินาที) — จะหยุดสร้างไฟล์ให้อัตโนมัติเมื่อจบคลิป`;
+          } else {
+            autoEndHint.textContent = 'ระบบจะตรวจจับจุดจบของแอนิเมชัน (Timeline / แถบเวลา / เสียงพากย์จบ) แล้วหยุดสร้างไฟล์ MP4 ให้อัตโนมัติ';
+          }
+        }
+      }
+
+      function createAutoEndTracker(doc, pWin) {
+        externalEndSignalFired = false;
+        let sawPlayingBtn = false;
+        let maxBarPct = 0;
+        let sawRangeAdvance = false;
+
+        return function isFinishedNow(elapsedSec) {
+          if (externalEndSignalFired || (pWin && pWin.__ANIMATION_ENDED === true)) return true;
+          if (!doc || elapsedSec < 0.8) return false;
+
+          // 1. Check timeline <input type="range"> reaching max
+          const ranges = doc.querySelectorAll('input[type="range"]');
+          for (const r of ranges) {
+            const meta = `${r.id || ''} ${r.className || ''} ${r.getAttribute('aria-label') || ''}`;
+            if (/vol|gain|sound/i.test(meta)) continue;
+            const mx = parseFloat(r.getAttribute('max') || r.max);
+            const val = parseFloat(r.value);
+            if (Number.isFinite(mx) && mx >= 2 && Number.isFinite(val)) {
+              if (val > 0.25 && val < mx - 0.15) sawRangeAdvance = true;
+              if (sawRangeAdvance && val >= mx - 0.04) return true;
+            }
+          }
+
+          // 2. Check Play/Pause button flipping from Pause ("หยุด") back to Play ("เล่น") at clip end
+          const playBtns = doc.querySelectorAll('#btn-play, #play-pause-btn, #playBtn, button.ctrl-btn.primary');
+          for (const pb of playBtns) {
+            const txt = (pb.textContent || '').trim();
+            if (txt.includes('หยุด') || /\bpause\b/i.test(txt)) {
+              sawPlayingBtn = true;
+            } else if (sawPlayingBtn && elapsedSec > 1.2 && (txt.includes('เล่น') || /\bplay\b/i.test(txt))) {
+              return true;
+            }
+          }
+
+          // 3. Check progress bar (#bar) wrapping from >=97% back to <5% on auto-looping animations
+          const barEl = doc.querySelector('#bar, .progress-bar');
+          if (barEl && barEl.style && barEl.style.width && barEl.style.width.endsWith('%')) {
+            const pct = parseFloat(barEl.style.width);
+            if (Number.isFinite(pct)) {
+              if (maxBarPct >= 97 && pct < 5) return true;
+              if (pct > maxBarPct) maxBarPct = pct;
+            }
+          }
+
+          // 4. Check <audio> element ended
+          const audios = doc.querySelectorAll('audio');
+          for (const a of audios) {
+            if (a.src && a.ended && (a.duration || 0) >= 2) return true;
+          }
+
+          return false;
+        };
+      }
+
       // Duration Mode Radio
       document.querySelectorAll('input[name="durationMode"]').forEach(radio => {
-        radio.addEventListener('change', () => {
-          const mode = document.querySelector('input[name="durationMode"]:checked').value;
-          timedInputWrap.hidden = mode !== 'timed';
-        });
+        radio.addEventListener('change', updateAutoEndHintUI);
       });
 
       const mirroredFontHrefs = new Set();
@@ -3721,6 +3852,7 @@
 
       // Load HTML into Preview Stage
       function renderHtmlToStage(htmlContent, sourceName = 'animation') {
+        currentRawHtml = htmlContent;
         currentHtmlDoc = instrumentHtmlForPreview(htmlContent);
         currentSourceLabel = sourceName.replace(/\.(html?|zip)$/i, '') || 'animation';
         emptyStage.hidden = true;
@@ -3732,9 +3864,14 @@
         stagePickCropBtn.disabled = false;
         showNotice('');
 
+        detectedClipDurationSec = detectAnimationDurationSec(null, currentRawHtml);
+        updateAutoEndHintUI();
+
         previewFrame.onload = () => {
           syncAndLoadIframeFonts(previewFrame.contentDocument);
           setTimeout(() => {
+            detectedClipDurationSec = detectAnimationDurationSec(previewFrame.contentDocument, currentRawHtml);
+            updateAutoEndHintUI();
             scanAndPopulateDetectedFrames();
           }, 220);
         };
@@ -5416,12 +5553,23 @@
 
         autoTriggerIframePlay(doc);
 
+        const autoDurSec = durationMode === 'autoend'
+          ? (detectAnimationDurationSec(doc, currentRawHtml) || detectedClipDurationSec)
+          : 0;
+        const effectiveTargetSec = durationMode === 'timed' ? targetSec : autoDurSec;
+        const hasKnownEnd = effectiveTargetSec > 0;
+        const checkAutoEnded = durationMode === 'autoend' ? createAutoEndTracker(doc, pWin) : null;
+
+        if (durationMode === 'autoend' && autoDurSec > 0) {
+          dopPushStep(`Auto-end locked: ${formatElapsed(autoDurSec * 1000)} (${autoDurSec}s)`, { indent: true, state: 'checked' });
+        }
+
         dopStatusLabel.textContent = `กำลังเรนเดอร์ภาพ ${fps}.0 FPS แท้...`;
         dopPushStep('Encoding 60 FPS video frames (00:00.0)...', { state: 'spinning' });
 
         const dtMs = 1000 / fps;
         const frameDurSec = 1 / fps;
-        const maxFrames = durationMode === 'timed' ? Math.max(1, Math.round(targetSec * fps)) : fps * 7200;
+        const maxFrames = hasKnownEnd ? Math.max(1, Math.round(effectiveTargetSec * fps)) : fps * 7200;
         let frameIdx = 0;
         let lastMilestoneSec = 0;
 
@@ -5435,19 +5583,25 @@
             await videoSource.add(frameIdx / fps, frameDurSec);
             frameIdx++;
 
+            const curSecNow = frameIdx / fps;
+            if (checkAutoEnded && checkAutoEnded(curSecNow)) {
+              dopPushStep(`Clip end detected at ${formatElapsed(curSecNow * 1000)}`, { indent: true, state: 'checked' });
+              break;
+            }
+
             if (frameIdx % 4 === 0) {
               const curSec = frameIdx / fps;
               const vidMs = curSec * 1000;
               const timeLabel = formatElapsed(vidMs);
 
-              recTimerText.textContent = durationMode === 'timed'
-                ? `${timeLabel} / ${formatElapsed(targetSec * 1000)} (${fps}FPS)`
+              recTimerText.textContent = hasKnownEnd
+                ? `${timeLabel} / ${formatElapsed(effectiveTargetSec * 1000)} (${fps}FPS)`
                 : `${timeLabel} (${fps}FPS)`;
 
               dopMetaLine.textContent = `${outW} × ${outH} px • ${frameIdx} เฟรม (${timeLabel})`;
               dopPaintPipPreview(outCanvas);
 
-              if (durationMode === 'timed') {
+              if (hasKnownEnd) {
                 const pct = Math.min(82, 12 + (frameIdx / maxFrames) * 70);
                 dopStatusFill.style.width = `${pct.toFixed(1)}%`;
               } else {
@@ -5705,20 +5859,36 @@
           stagePickCropBtn.disabled = true;
           recTimerBox.classList.add('active');
 
+          autoTriggerIframePlay(previewFrame.contentDocument);
+
+          const liveAutoDurSec = durationMode === 'autoend'
+            ? (detectAnimationDurationSec(previewFrame.contentDocument, currentRawHtml) || detectedClipDurationSec)
+            : 0;
+          const liveTargetSec = durationMode === 'timed' ? targetSec : liveAutoDurSec;
+          const liveCheckEnded = durationMode === 'autoend'
+            ? createAutoEndTracker(previewFrame.contentDocument, previewFrame.contentWindow)
+            : null;
+
           let lastLiveBucket = 0;
           timerInterval = setInterval(() => {
             const elapsed = performance.now() - recordStartMs;
+            const elapsedSec = elapsed / 1000;
             const tStr = formatElapsed(elapsed);
-            if (durationMode === 'timed') {
-              recTimerText.textContent = `${tStr} / ${formatElapsed(targetSec * 1000)}`;
+            if (liveTargetSec > 0) {
+              recTimerText.textContent = `${tStr} / ${formatElapsed(liveTargetSec * 1000)}`;
             } else {
               recTimerText.textContent = tStr;
             }
 
+            if (liveCheckEnded && liveCheckEnded(elapsedSec)) {
+              stopRecording();
+              return;
+            }
+
             if (!dopamineHud.hidden) {
               dopMetaLine.textContent = `${cropInfo.outW} × ${cropInfo.outH} px • เวลา ${tStr}`;
-              if (durationMode === 'timed') {
-                const p = Math.min(94, 10 + (elapsed / (targetSec * 1000)) * 84);
+              if (liveTargetSec > 0) {
+                const p = Math.min(94, 10 + (elapsed / (liveTargetSec * 1000)) * 84);
                 dopStatusFill.style.width = `${p.toFixed(1)}%`;
               } else {
                 const p = 25 + (((elapsed / 1000) % 4) / 4) * 55;
@@ -5727,7 +5897,7 @@
               const bSec = Math.floor((elapsed / 1000) / 3) * 3;
               if (bSec >= lastLiveBucket + 3) {
                 lastLiveBucket = bSec;
-                dopUpdateActiveStepText(`Captured segment up to ${tStr} ✓`);
+                dopUpdateActiveStepText(`Captured segment up to ${tStr}`);
                 dopPushStep(`Recording live frames & audio (${tStr})...`, { state: 'spinning' });
               } else {
                 dopUpdateActiveStepText(`Recording live frames & audio (${tStr})...`);
@@ -5735,10 +5905,10 @@
             }
           }, 100);
 
-          if (durationMode === 'timed') {
+          if (liveTargetSec > 0) {
             autoStopTimeout = setTimeout(() => {
               stopRecording();
-            }, targetSec * 1000);
+            }, liveTargetSec * 1000);
           }
         } catch (err) {
           closeDopamineHud();
