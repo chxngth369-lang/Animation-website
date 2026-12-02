@@ -2673,6 +2673,10 @@
 
             const origRAF = window.requestAnimationFrame.bind(window);
             const origCAF = window.cancelAnimationFrame.bind(window);
+            const origSetTO = window.setTimeout.bind(window);
+            const origClearTO = window.clearTimeout.bind(window);
+            const origSetIV = window.setInterval.bind(window);
+            const origClearIV = window.clearInterval.bind(window);
             const origPerfNow = performance.now.bind(performance);
             const origDateNow = Date.now.bind(Date);
 
@@ -2685,6 +2689,63 @@
             let nextCbId = 1;
             let rafQueue = new Map();
             let pumpTimer = 0;
+
+            let nextVTimerId = 500000;
+            const virtualTimers = new Map();
+
+            window.setTimeout = function(fn, delay) {
+              if (!offlineActive || typeof fn !== 'function') {
+                return origSetTO.apply(window, arguments);
+              }
+              const id = nextVTimerId++;
+              const args = Array.prototype.slice.call(arguments, 2);
+              const d = Math.max(0, Number(delay) || 0);
+              virtualTimers.set(id, { id: id, fn: fn, args: args, dueMs: virtualPerfMs + d, intervalMs: 0 });
+              return id;
+            };
+            window.clearTimeout = function(id) {
+              if (virtualTimers.has(id)) {
+                virtualTimers.delete(id);
+                return;
+              }
+              return origClearTO(id);
+            };
+            window.setInterval = function(fn, interval) {
+              if (!offlineActive || typeof fn !== 'function') {
+                return origSetIV.apply(window, arguments);
+              }
+              const id = nextVTimerId++;
+              const args = Array.prototype.slice.call(arguments, 2);
+              const iv = Math.max(4, Number(interval) || 16);
+              virtualTimers.set(id, { id: id, fn: fn, args: args, dueMs: virtualPerfMs + iv, intervalMs: iv });
+              return id;
+            };
+            window.clearInterval = function(id) {
+              if (virtualTimers.has(id)) {
+                virtualTimers.delete(id);
+                return;
+              }
+              return origClearIV(id);
+            };
+
+            function stepVirtualTimersUpTo(targetMs) {
+              let guard = 0;
+              while (guard++ < 120) {
+                let earliest = null;
+                virtualTimers.forEach(function(tObj) {
+                  if (tObj.dueMs <= targetMs && (!earliest || tObj.dueMs < earliest.dueMs)) {
+                    earliest = tObj;
+                  }
+                });
+                if (!earliest) break;
+                if (earliest.intervalMs > 0) {
+                  earliest.dueMs += earliest.intervalMs;
+                } else {
+                  virtualTimers.delete(earliest.id);
+                }
+                try { earliest.fn.apply(window, earliest.args); } catch (e) {}
+              }
+            }
 
             const trackedAudioEls = new Set();
             const OrigAudioCtor = window.Audio;
@@ -2831,7 +2892,7 @@
                   const pName = paramNames[i];
                   const pObj = realNode[pName];
                   if (pObj) {
-                    const pRec = { paramRef: pObj, initVal: pObj.value, events: [] };
+                    const pRec = { ownerRec: rec, paramName: pName, paramRef: pObj, initVal: pObj.value, events: [] };
                     try { pObj.__recParamRecord = pRec; } catch (e) {}
                     rec.params[pName] = pRec;
                     paramMap.set(pObj, pRec);
@@ -2900,7 +2961,7 @@
                 });
               }
 
-              [window.OscillatorNode, window.AudioBufferSourceNode].forEach(function(Ctor) {
+              [window.OscillatorNode, window.AudioBufferSourceNode, window.ConstantSourceNode].forEach(function(Ctor) {
                 if (!Ctor || !Ctor.prototype || Object.prototype.hasOwnProperty.call(Ctor.prototype, '__recOwnStartHooked')) return;
                 const origStart = Ctor.prototype.start;
                 const origStop = Ctor.prototype.stop;
@@ -2968,6 +3029,9 @@
               hookFactory(baseProto, 'createStereoPanner', 'panner', ['pan']);
               hookFactory(baseProto, 'createConvolver', 'conv', []);
               hookFactory(baseProto, 'createWaveShaper', 'shaper', []);
+              hookFactory(baseProto, 'createDelay', 'delay', ['delayTime']);
+              hookFactory(baseProto, 'createPanner', 'panner3d', ['positionX', 'positionY', 'positionZ', 'orientationX', 'orientationY', 'orientationZ']);
+              hookFactory(baseProto, 'createConstantSource', 'constsrc', ['offset']);
 
               function getRawCtxState(ctx) {
                 if (!ctx) return 'closed';
@@ -3021,6 +3085,9 @@
                     srcRec.connections.push({ toDestination: true });
                   } else if (nodeMap.has(dest)) {
                     srcRec.connections.push({ toNode: nodeMap.get(dest) });
+                  } else if (dest && (dest.__recParamRecord || paramMap.has(dest))) {
+                    const pRec = dest.__recParamRecord || paramMap.get(dest);
+                    srcRec.connections.push({ toParamOwner: pRec.ownerRec, paramName: pRec.paramName });
                   }
                 }
 
@@ -3121,6 +3188,19 @@
                       offNode = offCtx.createWaveShaper();
                       if (rec.realNode.curve) offNode.curve = rec.realNode.curve;
                       offNode.oversample = rec.realNode.oversample || 'none';
+                    } else if (rec.kind === 'delay') {
+                      offNode = offCtx.createDelay(5.0);
+                    } else if (rec.kind === 'panner3d' && offCtx.createPanner) {
+                      offNode = offCtx.createPanner();
+                      try {
+                        offNode.panningModel = rec.realNode.panningModel || 'equalpower';
+                        offNode.distanceModel = rec.realNode.distanceModel || 'inverse';
+                        offNode.refDistance = rec.realNode.refDistance || 1;
+                        offNode.maxDistance = rec.realNode.maxDistance || 10000;
+                        offNode.rolloffFactor = rec.realNode.rolloffFactor || 1;
+                      } catch (e) {}
+                    } else if (rec.kind === 'constsrc' && offCtx.createConstantSource) {
+                      offNode = offCtx.createConstantSource();
                     }
                   } catch (e) { offNode = null; }
 
@@ -3161,6 +3241,11 @@
                         offNode.connect(offCtx.destination);
                       } else if (conn.toNode && clonedMap.has(conn.toNode)) {
                         offNode.connect(clonedMap.get(conn.toNode));
+                      } else if (conn.toParamOwner && clonedMap.has(conn.toParamOwner)) {
+                        const targetOwner = clonedMap.get(conn.toParamOwner);
+                        if (targetOwner && targetOwner[conn.paramName]) {
+                          offNode.connect(targetOwner[conn.paramName]);
+                        }
                       }
                     } catch (e) {}
                   }
@@ -3253,7 +3338,13 @@
               virtualPerfMs += dtMs;
               virtualDateMs += dtMs;
               offlineAudioSec += dtMs / 1000;
+              stepVirtualTimersUpTo(virtualPerfMs);
               flushRafQueue(virtualPerfMs);
+              try {
+                if (window.gsap && window.gsap.ticker && typeof window.gsap.updateRoot === 'function') {
+                  window.gsap.updateRoot(virtualPerfMs / 1000);
+                }
+              } catch (e) {}
               try {
                 if (document.getAnimations) {
                   const anims = document.getAnimations();
@@ -3878,6 +3969,7 @@
       });
 
       function detectAnimationDurationSec(doc, rawHtml) {
+        const win = doc && doc.defaultView;
         // 1. Check timeline <input type="range" max="..."> (e.g. 97.42, 108, 120)
         if (doc) {
           const ranges = doc.querySelectorAll('input[type="range"]');
@@ -3890,9 +3982,42 @@
             }
           }
         }
-        // 2. Check explicit JS duration constant in source HTML (e.g. TOTAL_DURATION = 97.42, var DUR = 196.2)
+        // 2. Check GSAP / Lottie / Anime.js / CSS Web Animations API runtime timelines
+        if (win) {
+          try {
+            if (win.gsap && win.gsap.globalTimeline && typeof win.gsap.globalTimeline.totalDuration === 'function') {
+              const gd = win.gsap.globalTimeline.totalDuration();
+              if (Number.isFinite(gd) && gd >= 1.5 && gd <= 86400) return gd;
+            }
+          } catch (e) {}
+          try {
+            const lot = win.lottie || win.bodymovin;
+            if (lot && typeof lot.getRegisteredAnimations === 'function') {
+              const anims = lot.getRegisteredAnimations() || [];
+              let maxLot = 0;
+              for (const a of anims) {
+                if (a && a.totalFrames > 0 && a.frameRate > 0) {
+                  maxLot = Math.max(maxLot, a.totalFrames / a.frameRate);
+                }
+              }
+              if (maxLot >= 1.5 && maxLot <= 86400) return maxLot;
+            }
+          } catch (e) {}
+          try {
+            if (win.anime && Array.isArray(win.anime.running) && win.anime.running.length > 0) {
+              let maxAn = 0;
+              for (const ins of win.anime.running) {
+                if (ins && Number.isFinite(ins.duration) && ins.loop !== true) {
+                  maxAn = Math.max(maxAn, ins.duration / 1000);
+                }
+              }
+              if (maxAn >= 1.5 && maxAn <= 86400) return maxAn;
+            }
+          } catch (e) {}
+        }
+        // 3. Check explicit JS duration constant in source HTML (e.g. TOTAL_DURATION = 97.42, var DUR = 196.2)
         if (rawHtml) {
-          const m = rawHtml.match(/(?:const|let|var)\s+(?:TOTAL_DURATION|VIDEO_DURATION|ANIM_DURATION|DURATION|DUR|MAX_TIME|TOTAL_TIME)\s*=\s*(\d+(?:\.\d+)?)/);
+          const m = rawHtml.match(/(?:const|let|var)\s+(?:TOTAL_DURATION|VIDEO_DURATION|ANIM_DURATION|CLIP_DURATION|DURATION|DUR|MAX_TIME|TOTAL_TIME)\s*=\s*(\d+(?:\.\d+)?)/);
           if (m) {
             const val = parseFloat(m[1]);
             if (Number.isFinite(val) && val >= 2 && val <= 86400) {
@@ -3900,7 +4025,7 @@
             }
           }
         }
-        // 3. Check <audio> element duration if loaded
+        // 4. Check <audio> element duration, MM:SS readout, or finite CSS/WAAPI animations
         if (doc) {
           const audios = doc.querySelectorAll('audio');
           for (const a of audios) {
@@ -3908,7 +4033,6 @@
               return a.duration;
             }
           }
-          // 4. Check MM:SS / MM:SS readout text (e.g. "0:00 / 3:16" or "00:00 / 01:48")
           const timeNodes = doc.querySelectorAll('#time-readout, #time-txt, .time-readout, [id*="time"]');
           for (const tn of timeNodes) {
             const tm = (tn.textContent || '').match(/\d+:\d{2}\s*\/\s*(\d+):(\d{2})/);
@@ -3916,6 +4040,21 @@
               const sec = parseInt(tm[1], 10) * 60 + parseInt(tm[2], 10);
               if (sec >= 2 && sec <= 86400) return sec;
             }
+          }
+          if (typeof doc.getAnimations === 'function') {
+            let maxCssSec = 0;
+            let hasInfinite = false;
+            for (const an of doc.getAnimations()) {
+              try {
+                const ct = an.effect && an.effect.getComputedTiming ? an.effect.getComputedTiming() : null;
+                if (!ct) continue;
+                if (ct.iterations === Infinity || ct.endTime === Infinity) hasInfinite = true;
+                else if (Number.isFinite(ct.endTime) && ct.endTime > 0) {
+                  maxCssSec = Math.max(maxCssSec, Number(ct.endTime) / 1000);
+                }
+              } catch (e) {}
+            }
+            if (!hasInfinite && maxCssSec >= 2 && maxCssSec <= 86400) return maxCssSec;
           }
         }
         return 0;
@@ -3929,16 +4068,40 @@
           if (detectedClipDurationSec > 0) {
             autoEndHint.textContent = `ตรวจพบความยาวคลิปอัตโนมัติ: ${formatElapsed(detectedClipDurationSec * 1000)} (${detectedClipDurationSec} วินาที) — จะหยุดสร้างไฟล์ให้อัตโนมัติเมื่อจบคลิป`;
           } else {
-            autoEndHint.textContent = 'ระบบจะตรวจจับจุดจบของแอนิเมชัน (Timeline / แถบเวลา / เสียงพากย์จบ) แล้วหยุดสร้างไฟล์ MP4 ให้อัตโนมัติ';
+            autoEndHint.textContent = 'รองรับตรวจจับจุดจบอัตโนมัติจาก Timeline, GSAP, Lottie, Anime.js, เสียงพากย์จบ หรือเมื่อภาพนิ่งสนิทหลังจบฉาก';
           }
         }
       }
 
-      function createAutoEndTracker(doc, pWin) {
+      function sampleCanvasSignature(ctx, w, h) {
+        try {
+          let hash = 2166136261;
+          const cols = 4;
+          const rows = 4;
+          for (let ry = 0; ry < rows; ry++) {
+            const py = Math.floor(((ry + 0.5) / rows) * h);
+            for (let rx = 0; rx < cols; rx++) {
+              const px = Math.floor(((rx + 0.5) / cols) * w);
+              const d = ctx.getImageData(px, py, 1, 1).data;
+              hash ^= (d[0] << 16) | (d[1] << 8) | d[2];
+              hash = Math.imul(hash, 16777619);
+            }
+          }
+          return hash >>> 0;
+        } catch (e) {
+          return -1;
+        }
+      }
+
+      function createAutoEndTracker(doc, pWin, allowIdleFallback = false, sampleCtx = null, outW = 0, outH = 0) {
         externalEndSignalFired = false;
         let sawPlayingBtn = false;
         let maxBarPct = 0;
         let sawRangeAdvance = false;
+        let lastSig = -2;
+        let idleStartSec = -1;
+        let sawVisualChange = false;
+        let lastSampleSec = 0;
 
         return function isFinishedNow(elapsedSec) {
           if (externalEndSignalFired || (pWin && pWin.__ANIMATION_ENDED === true)) return true;
@@ -3957,7 +4120,29 @@
             }
           }
 
-          // 2. Check Play/Pause button flipping from Pause ("หยุด") back to Play ("เล่น") at clip end
+          // 2. Check GSAP / Lottie completion
+          if (pWin) {
+            try {
+              if (pWin.gsap && pWin.gsap.globalTimeline) {
+                const gt = pWin.gsap.globalTimeline;
+                const td = typeof gt.totalDuration === 'function' ? gt.totalDuration() : 0;
+                if (Number.isFinite(td) && td >= 1.5 && td < 86400 && gt.totalTime() >= td - 0.02) {
+                  return true;
+                }
+              }
+            } catch (e) {}
+            try {
+              const lot = pWin.lottie || pWin.bodymovin;
+              if (lot && typeof lot.getRegisteredAnimations === 'function') {
+                const anims = lot.getRegisteredAnimations() || [];
+                if (anims.length > 0 && anims.every(a => a && a.loop === false && a.totalFrames > 1 && a.currentFrame >= a.totalFrames - 1.2)) {
+                  return true;
+                }
+              }
+            } catch (e) {}
+          }
+
+          // 3. Check Play/Pause button flipping from Pause ("หยุด") back to Play ("เล่น") at clip end
           const playBtns = doc.querySelectorAll('#btn-play, #play-pause-btn, #playBtn, button.ctrl-btn.primary');
           for (const pb of playBtns) {
             const txt = (pb.textContent || '').trim();
@@ -3968,7 +4153,7 @@
             }
           }
 
-          // 3. Check progress bar (#bar) wrapping from >=97% back to <5% on auto-looping animations
+          // 4. Check progress bar (#bar) wrapping from >=97% back to <5% on auto-looping animations
           const barEl = doc.querySelector('#bar, .progress-bar');
           if (barEl && barEl.style && barEl.style.width && barEl.style.width.endsWith('%')) {
             const pct = parseFloat(barEl.style.width);
@@ -3978,10 +4163,26 @@
             }
           }
 
-          // 4. Check <audio> element ended
+          // 5. Check <audio> element ended
           const audios = doc.querySelectorAll('audio');
           for (const a of audios) {
             if (a.src && a.ended && (a.duration || 0) >= 2) return true;
+          }
+
+          // 6. Smart Motionless End-Card Fallback (only when file has NO known timeline/duration at all!)
+          if (allowIdleFallback && sampleCtx && outW > 0 && elapsedSec - lastSampleSec >= 0.25) {
+            lastSampleSec = elapsedSec;
+            const sig = sampleCanvasSignature(sampleCtx, outW, outH);
+            if (sig >= 0) {
+              if (lastSig >= 0 && sig !== lastSig) {
+                sawVisualChange = true;
+                idleStartSec = -1;
+              } else if (sawVisualChange && elapsedSec >= 4.0) {
+                if (idleStartSec < 0) idleStartSec = elapsedSec;
+                else if (elapsedSec - idleStartSec >= 3.5) return true;
+              }
+              lastSig = sig;
+            }
           }
 
           return false;
@@ -5802,7 +6003,9 @@
           : 0;
         const effectiveTargetSec = durationMode === 'timed' ? targetSec : autoDurSec;
         const hasKnownEnd = effectiveTargetSec > 0;
-        const checkAutoEnded = durationMode === 'autoend' ? createAutoEndTracker(doc, pWin) : null;
+        const checkAutoEnded = durationMode === 'autoend'
+          ? createAutoEndTracker(doc, pWin, !hasKnownEnd, ctx, outW, outH)
+          : null;
 
         if (durationMode === 'autoend' && autoDurSec > 0) {
           dopPushStep(`Auto-end locked: ${formatElapsed(autoDurSec * 1000)} (${autoDurSec}s)`, { indent: true, state: 'checked' });
