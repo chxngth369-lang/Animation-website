@@ -4372,6 +4372,11 @@
       }
       if (ch === '\\n') { curY++; curX = 0; i++; continue; }
       if (ch === '\\r') { curX = 0; i++; continue; }
+      if (/[\\u0E31\\u0E34-\\u0E3A\\u0E47-\\u0E4E]/.test(ch) && curX > 0 && screen[curY] && screen[curY][curX - 1]) {
+        screen[curY][curX - 1].ch += ch;
+        i++;
+        continue;
+      }
       if (curY >= rows) {
         while (screen.length <= curY) screen.push(Array.from({ length: cols }, () => ({ ch: ' ', fg: '#e2e8f0', bg: '#05070e' })));
         rows = screen.length;
@@ -4403,7 +4408,7 @@
     const ox = Math.round((W - usedCols * cellW) * 0.5);
     const oy = Math.round((H - usedRows * cellH) * 0.5);
 
-    ctx.font = '600 ' + Math.max(9, Math.floor(cellH * 0.72)) + 'px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+    ctx.font = '600 ' + Math.max(9, Math.floor(cellH * 0.72)) + 'px "Noto Sans Thai", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
     ctx.textBaseline = 'middle';
 
     for (let r = 0; r < usedRows; r++) {
@@ -4461,14 +4466,14 @@
   let pendingStepDone = null;
   let frameGateResolve = null;
 
-  window.__js_perf_sec = function() {
+  window._pyPerfSec = function() {
     return Math.max(0, (performance.now() - pyStartPerfMs) / 1000);
   };
-  window.__js_flush_ansi = function(bufStr) {
+  window._pyFlushAnsi = function(bufStr) {
     if (bufStr) feedAnsiChunk(bufStr);
     paintTerminalToCanvas();
   };
-  window.__js_wait_next_frame = function() {
+  window._pyWaitNextFrame = function() {
     if (pendingStepDone) {
       const fn = pendingStepDone;
       pendingStepDone = null;
@@ -4504,9 +4509,9 @@
       const pyodide = await loadPyodide({ indexURL: 'https://cdn.jsdelivr.net/pyodide/v0.26.4/full/' });
       bootEl.classList.add('hidden');
       pyStartPerfMs = performance.now();
-      pyodide.globals.set('__USER_RAW_CODE__', rawPy);
+      pyodide.globals.set('_USER_RAW_CODE', rawPy);
       await pyodide.runPythonAsync(\`
-import ast, sys, time, re
+import ast, sys, time
 import js
 
 class _TermOut:
@@ -4517,18 +4522,18 @@ class _TermOut:
         return len(s)
     def flush(self):
         if self.buf:
-            js.__js_flush_ansi("".join(self.buf))
+            js._pyFlushAnsi("".join(self.buf))
             self.buf.clear()
 
 _out = _TermOut()
 sys.stdout = _out
-time.perf_counter = lambda: float(js.__js_perf_sec())
+time.perf_counter = lambda: float(js._pyPerfSec())
 _base_t = time.time()
-time.time = lambda: _base_t + float(js.__js_perf_sec())
+time.time = lambda: _base_t + float(js._pyPerfSec())
 
-async def __py_step_frame__(sleep_s=0.0):
+async def _py_step_frame(sleep_s=0.0):
     _out.flush()
-    await js.__js_wait_next_frame()
+    await js._pyWaitNextFrame()
 
 def _clean_md(src):
     try:
@@ -4538,7 +4543,7 @@ def _clean_md(src):
         c = src.replace("\\\\#", "#").replace("\\\\*", "*").replace("\\\\_", "_").replace("\\\\[", "[").replace("\\\\]", "]")
         return c
 
-_src = _clean_md(__USER_RAW_CODE__)
+_src = _clean_md(_USER_RAW_CODE)
 _tree = ast.parse(_src)
 
 _loop_funcs = set()
@@ -4563,7 +4568,7 @@ class _AsyncLoopTf(ast.NodeTransformer):
     def visit_While(self, node):
         self.generic_visit(node)
         step_expr = ast.Expr(value=ast.Await(value=ast.Call(
-            func=ast.Name(id='__py_step_frame__', ctx=ast.Load()), args=[], keywords=[]
+            func=ast.Name(id='_py_step_frame', ctx=ast.Load()), args=[], keywords=[]
         )))
         ast.fix_missing_locations(step_expr)
         node.body.append(step_expr)
@@ -4576,14 +4581,14 @@ class _AsyncLoopTf(ast.NodeTransformer):
         if (isinstance(node.func, ast.Attribute) and node.func.attr == 'sleep'
                 and isinstance(node.func.value, ast.Name) and node.func.value.id == 'time'):
             aw = ast.Await(value=ast.Call(
-                func=ast.Name(id='__py_step_frame__', ctx=ast.Load()), args=node.args, keywords=[]
+                func=ast.Name(id='_py_step_frame', ctx=ast.Load()), args=node.args, keywords=[]
             ))
             return ast.copy_location(aw, node)
         return node
 
 _tree = _AsyncLoopTf().visit(_tree)
 ast.fix_missing_locations(_tree)
-_ns = {'__name__': '__main__', '__py_step_frame__': __py_step_frame__}
+_ns = {'__name__': '__main__', '_py_step_frame': _py_step_frame}
 _coro = eval(compile(_tree, '<python_anim>', 'exec', flags=ast.PyCF_ALLOW_TOP_LEVEL_AWAIT), _ns)
 if _coro is not None:
     await _coro
