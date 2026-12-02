@@ -1410,13 +1410,25 @@
     .dop-status-text {
       position: relative;
       z-index: 1;
+      display: inline-grid;
+      align-items: center;
+      height: 1.45em;
+      line-height: 1.45em;
       font-size: 14px;
       font-weight: 700;
       letter-spacing: -0.01em;
       color: #ffffff;
+      overflow: hidden;
+      min-width: 0;
+    }
+
+    .dop-status-slide-item {
+      grid-area: 1 / 1;
+      display: block;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
+      will-change: transform, opacity;
     }
 
     /* Cascading Depth-of-Field Blurred Log Viewport */
@@ -1448,11 +1460,9 @@
       line-height: 1.3;
       color: #ffffff;
       transform-origin: left center;
-      animation: dopRowEnter 0.26s var(--ease-out) both;
       transition:
-        filter 0.34s var(--ease-out),
-        opacity 0.34s var(--ease-out),
-        transform 0.34s var(--ease-out);
+        filter 0.38s var(--ease-out),
+        opacity 0.38s var(--ease-out);
       will-change: filter, opacity, transform;
     }
 
@@ -2424,32 +2434,117 @@
         }
       }
 
+      function installSmoothStatusSlide(el) {
+        if (!el || el._slideInstalled) return;
+        el._slideInstalled = true;
+        let curStr = el.textContent || '';
+        const firstSpan = document.createElement('span');
+        firstSpan.className = 'dop-status-slide-item';
+        firstSpan.textContent = curStr;
+        el.textContent = '';
+        el.appendChild(firstSpan);
+        let activeSpan = firstSpan;
+
+        Object.defineProperty(el, 'textContent', {
+          configurable: true,
+          get() {
+            return curStr;
+          },
+          set(val) {
+            const nextStr = String(val == null ? '' : val);
+            if (nextStr === curStr) return;
+            curStr = nextStr;
+            const nextSpan = document.createElement('span');
+            nextSpan.className = 'dop-status-slide-item';
+            nextSpan.textContent = nextStr;
+            const prevSpan = activeSpan;
+            activeSpan = nextSpan;
+            el.appendChild(nextSpan);
+
+            if (dopamineHud.hidden || typeof nextSpan.animate !== 'function') {
+              if (prevSpan && prevSpan.parentNode === el) {
+                el.removeChild(prevSpan);
+              }
+              return;
+            }
+
+            if (prevSpan && prevSpan.parentNode === el) {
+              const outAnim = prevSpan.animate(
+                [
+                  { transform: 'translate3d(0, 0%, 0)', opacity: 1 },
+                  { transform: 'translate3d(0, -115%, 0)', opacity: 0 }
+                ],
+                { duration: 360, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'forwards' }
+              );
+              outAnim.onfinish = () => {
+                if (prevSpan.parentNode === el) el.removeChild(prevSpan);
+              };
+            }
+
+            nextSpan.animate(
+              [
+                { transform: 'translate3d(0, 115%, 0)', opacity: 0 },
+                { transform: 'translate3d(0, 0%, 0)', opacity: 1 }
+              ],
+              { duration: 360, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'forwards' }
+            );
+          }
+        });
+      }
+      installSmoothStatusSlide(dopStatusLabel);
+
       function refreshDopLogDom() {
+        const canFlip = !dopamineHud.hidden && !dopamineHud.classList.contains('minimized');
+        const prevState = new Map();
+        if (canFlip) {
+          for (let c = 0; c < dopLogList.children.length; c++) {
+            const ch = dopLogList.children[c];
+            const sid = ch.dataset.stepId;
+            if (sid) {
+              prevState.set(sid, {
+                top: ch.getBoundingClientRect().top,
+                scale: Number(ch.dataset.dofScale || 1)
+              });
+            }
+          }
+          for (let c = 0; c < dopLogList.children.length; c++) {
+            const ch = dopLogList.children[c];
+            if (ch._flipAnim) {
+              try { ch._flipAnim.cancel(); } catch (e) {}
+              ch._flipAnim = null;
+            }
+          }
+        }
+
         const total = dopLogEntries.length;
-        const startIdx = Math.max(0, total - 8);
+        const startIdx = Math.max(0, total - 9);
         const visible = dopLogEntries.slice(startIdx);
 
         while (dopLogList.children.length > visible.length) {
           dopLogList.removeChild(dopLogList.firstChild);
         }
 
+        const rowMeta = [];
         visible.forEach((entry, idx) => {
           const distFromBottom = (visible.length - 1) - idx;
           let dofClass = 'dof-far';
-          if (distFromBottom === 0) dofClass = 'dof-0';
-          else if (distFromBottom === 1) dofClass = 'dof-1';
-          else if (distFromBottom === 2) dofClass = 'dof-2';
-          else if (distFromBottom === 3) dofClass = 'dof-3';
+          let targetScale = 0.945;
+          if (distFromBottom === 0) { dofClass = 'dof-0'; targetScale = 1; }
+          else if (distFromBottom === 1) { dofClass = 'dof-1'; targetScale = 0.99; }
+          else if (distFromBottom === 2) { dofClass = 'dof-2'; targetScale = 0.975; }
+          else if (distFromBottom === 3) { dofClass = 'dof-3'; targetScale = 0.96; }
 
-          let rowEl = dopLogList.querySelector(`[data-step-id="${entry.id}"]`);
+          const sidStr = String(entry.id);
+          let rowEl = dopLogList.querySelector('[data-step-id="' + sidStr + '"]');
           if (!rowEl) {
             rowEl = document.createElement('div');
-            rowEl.dataset.stepId = String(entry.id);
-            rowEl.innerHTML = `<span class="dop-row-icon"></span><span class="dop-row-text"></span>`;
+            rowEl.dataset.stepId = sidStr;
+            rowEl.innerHTML = '<span class="dop-row-icon"></span><span class="dop-row-text"></span>';
             dopLogList.appendChild(rowEl);
           }
 
-          rowEl.className = `dop-log-row ${entry.indent ? 'indent' : ''} ${dofClass}`;
+          rowEl.dataset.dofScale = String(targetScale);
+          rowEl.className = 'dop-log-row ' + (entry.indent ? 'indent ' : '') + dofClass;
           const iconEl = rowEl.firstElementChild;
           const textEl = rowEl.lastElementChild;
 
@@ -2466,7 +2561,7 @@
               setAnimatedNumberText(textEl, entry.text);
             } else if (textEl.textContent !== entry.text) {
               delete textEl.dataset.odoSig;
-              textEl._odoStrips = null;
+              textEl._odoPairs = null;
               textEl.textContent = entry.text;
             }
           } else {
@@ -2488,11 +2583,42 @@
             }
             if (textEl.dataset.odoSig || textEl.textContent !== entry.text) {
               delete textEl.dataset.odoSig;
-              textEl._odoStrips = null;
+              textEl._odoPairs = null;
               textEl.textContent = entry.text;
             }
           }
+
+          rowMeta.push({ rowEl, sidStr, targetScale });
         });
+
+        if (canFlip) {
+          const newTops = rowMeta.map(m => m.rowEl.getBoundingClientRect().top);
+          for (let i = 0; i < rowMeta.length; i++) {
+            const { rowEl, sidStr, targetScale } = rowMeta[i];
+            if (typeof rowEl.animate !== 'function') continue;
+            if (prevState.has(sidStr)) {
+              const prev = prevState.get(sidStr);
+              const dy = prev.top - newTops[i];
+              if (Math.abs(dy) > 0.5 || Math.abs(prev.scale - targetScale) > 0.004) {
+                rowEl._flipAnim = rowEl.animate(
+                  [
+                    { transform: 'translate3d(0, ' + dy.toFixed(1) + 'px, 0) scale(' + prev.scale + ')' },
+                    { transform: 'translate3d(0, 0px, 0) scale(' + targetScale + ')' }
+                  ],
+                  { duration: 400, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+                );
+              }
+            } else {
+              rowEl._flipAnim = rowEl.animate(
+                [
+                  { opacity: 0, transform: 'translate3d(0, 26px, 0) scale(0.96)' },
+                  { opacity: 1, transform: 'translate3d(0, 0px, 0) scale(' + targetScale + ')' }
+                ],
+                { duration: 400, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+              );
+            }
+          }
+        }
       }
 
       let nextDopStepId = 1;
