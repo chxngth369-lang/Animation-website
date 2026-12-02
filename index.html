@@ -3472,26 +3472,31 @@
 
             window.__stepOfflineClock = function(dtMs) {
               if (!offlineActive) return;
-              virtualPerfMs += dtMs;
-              virtualDateMs += dtMs;
-              offlineAudioSec += dtMs / 1000;
-              stepVirtualTimersUpTo(virtualPerfMs);
-              flushRafQueue(virtualPerfMs);
-              try {
-                if (window.gsap && window.gsap.ticker && typeof window.gsap.updateRoot === 'function') {
-                  window.gsap.updateRoot(virtualPerfMs / 1000);
-                }
-              } catch (e) {}
-              try {
-                if (document.getAnimations) {
-                  const anims = document.getAnimations();
-                  for (let i = 0; i < anims.length; i++) {
-                    if (typeof anims[i].currentTime === 'number') {
-                      anims[i].currentTime += dtMs;
+              const maxStep = (typeof window.__awaitPendingFrameWork === 'function') ? dtMs : 16.6667;
+              const subSteps = Math.max(1, Math.ceil(dtMs / maxStep));
+              const subDt = dtMs / subSteps;
+              for (let s = 0; s < subSteps; s++) {
+                virtualPerfMs += subDt;
+                virtualDateMs += subDt;
+                offlineAudioSec += subDt / 1000;
+                stepVirtualTimersUpTo(virtualPerfMs);
+                flushRafQueue(virtualPerfMs);
+                try {
+                  if (window.gsap && window.gsap.ticker && typeof window.gsap.updateRoot === 'function') {
+                    window.gsap.updateRoot(virtualPerfMs / 1000);
+                  }
+                } catch (e) {}
+                try {
+                  if (document.getAnimations) {
+                    const anims = document.getAnimations();
+                    for (let i = 0; i < anims.length; i++) {
+                      if (typeof anims[i].currentTime === 'number') {
+                        anims[i].currentTime += subDt;
+                      }
                     }
                   }
-                }
-              } catch (e) {}
+                } catch (e) {}
+              }
             };
 
             window.__stopOfflineClock = function() {
