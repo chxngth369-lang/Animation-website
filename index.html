@@ -1758,20 +1758,20 @@
         </div>
         <div class="card-body">
           <div class="tab-list" role="tablist" aria-label="วิธีนำเข้าแอนิเมชัน">
-            <button type="button" class="tab-btn" role="tab" id="tabUploadBtn" aria-selected="true" aria-controls="panelUpload">อัปโหลด .html / .zip</button>
-            <button type="button" class="tab-btn" role="tab" id="tabCodeBtn" aria-selected="false" aria-controls="panelCode">วางโค้ด HTML</button>
+            <button type="button" class="tab-btn" role="tab" id="tabUploadBtn" aria-selected="true" aria-controls="panelUpload">อัปโหลด .html / .py / .zip</button>
+            <button type="button" class="tab-btn" role="tab" id="tabCodeBtn" aria-selected="false" aria-controls="panelCode">วางโค้ด HTML / Python</button>
           </div>
 
           <div id="panelUpload" class="tab-panel" role="tabpanel" aria-labelledby="tabUploadBtn">
             <label class="dropzone" id="dropzone" for="fileInput">
-              <input type="file" id="fileInput" accept=".html,.htm,.txt,.zip,text/html,text/plain,application/zip">
+              <input type="file" id="fileInput" accept=".html,.htm,.txt,.py,.zip,text/html,text/plain,text/x-python,application/zip">
               <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
                 <polyline points="17 8 12 3 7 8"></polyline>
                 <line x1="12" y1="3" x2="12" y2="15"></line>
               </svg>
               <div class="dropzone-title">คลิกเลือกไฟล์ หรือลากไฟล์มาวางที่นี่</div>
-              <p class="dropzone-hint">รองรับไฟล์เดี่ยว .html หรือโฟลเดอร์โปรเจกต์ที่บีบอัดเป็น .zip (พร้อม CSS, JS, โมเดล 3D, รูปภาพ, ฟอนต์)</p>
+              <p class="dropzone-hint">รองรับไฟล์ .html, สคริปต์ Python Terminal (.py) หรือโปรเจกต์ .zip (พร้อม CSS, JS, โมเดล 3D, รูปภาพ, ฟอนต์)</p>
             </label>
 
             <div class="loaded-file-bar" id="loadedFileBar" hidden>
@@ -1782,8 +1782,8 @@
 
           <div id="panelCode" class="tab-panel" role="tabpanel" aria-labelledby="tabCodeBtn" hidden>
             <div class="field">
-              <label class="label" for="htmlCodeInput">โค้ด HTML5 <span class="label-hint">(รวม &lt;style&gt; และ &lt;script&gt; ได้ในไฟล์เดียว)</span></label>
-              <textarea id="htmlCodeInput" class="textarea" placeholder="วางโค้ด <!doctype html>... ของแอนิเมชันที่นี่ แล้วกดปุ่มโหลดเข้าหน้าจอพรีวิว"></textarea>
+              <label class="label" for="htmlCodeInput">โค้ด HTML5 หรือ Python (.py) <span class="label-hint">(รองรับทั้งหน้าเว็บ HTML และโค้ด Python ANSI Terminal)</span></label>
+              <textarea id="htmlCodeInput" class="textarea" placeholder="วางโค้ด <!doctype html>... หรือโค้ด Python (เช่น import math, sys, time ...) ที่นี่ แล้วกดปุ่มโหลดเข้าหน้าจอพรีวิว"></textarea>
             </div>
             <div class="btn-row">
               <button type="button" class="btn btn-primary btn-sm" id="loadCodeBtn">โหลดโค้ดเข้าหน้าจอพรีวิว</button>
@@ -4295,11 +4295,317 @@
         return Array.from(detectedFamilies);
       }
 
-      // Load HTML into Preview Stage
+      function isLikelyPythonCode(text, fileName = '') {
+        if (/\.py$/i.test(fileName)) return true;
+        const s = (text || '').trim();
+        if (!s || /^<!doctype\s+html|^<(html|head|body|div|canvas|svg|style|script)\b/i.test(s)) return false;
+        return /(?:^|\n)\s*(?:import\s+\w+|from\s+\w+\s+import\s+|def\s+\w+\s*\(|if\s+\\?_\\?___?name\\?_\\?__\s*==)/.test(s);
+      }
+
+      function buildPythonTerminalHtmlWrapper(pySource) {
+        const b64Py = btoa(unescape(encodeURIComponent(pySource)));
+        return `<!doctype html><html lang="th"><head><meta charset="utf-8">
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{width:100%;height:100%;background:#05070e;display:flex;align-items:center;justify-content:center;overflow:hidden;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+  #stage-wrapper{position:relative;width:100%;height:100%;background:#05070e;display:flex;align-items:center;justify-content:center;overflow:hidden}
+  #term-canvas{width:100%;height:100%;display:block;object-fit:contain;background:#05070e}
+  #py-boot{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:rgba(5,7,14,0.92);color:#bae6fd;font-size:15px;font-weight:700;z-index:5;text-align:center;padding:20px}
+  #py-boot.hidden{display:none}
+</style>
+<script src="https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.js"><\/script>
+</head><body>
+<div id="stage-wrapper">
+  <canvas id="term-canvas" width="1280" height="720"></canvas>
+  <div id="py-boot">กำลังโหลดเอนจิน Python WASM (Pyodide) เพื่อรันแอนิเมชัน...</div>
+</div>
+<script>
+(function(){
+  const rawPy = decodeURIComponent(escape(atob("${b64Py}")));
+  const cv = document.getElementById('term-canvas');
+  const ctx = cv.getContext('2d', { alpha: false });
+  const bootEl = document.getElementById('py-boot');
+
+  let cols = 76, rows = 22;
+  let screen = [];
+  function resetGrid(c, r) {
+    cols = c; rows = r;
+    screen = Array.from({ length: rows }, () => Array.from({ length: cols }, () => ({ ch: ' ', fg: '#e2e8f0', bg: '#05070e' })));
+  }
+  resetGrid(76, 24);
+
+  let curX = 0, curY = 0, curFg = '#e2e8f0', curBg = '#05070e';
+  const ANSI16 = ['#05070e','#ef4444','#22c55e','#eab308','#3b82f6','#a855f7','#06b6d4','#f1f5f9','#64748b','#f87171','#4ade80','#facc15','#60a5fa','#c084fc','#22d3ee','#ffffff'];
+
+  function feedAnsiChunk(str) {
+    let i = 0, n = str.length;
+    while (i < n) {
+      const ch = str[i];
+      if (ch === '\\x1b' && str[i + 1] === '[') {
+        i += 2;
+        let priv = '';
+        if (str[i] === '?') { priv = '?'; i++; }
+        let params = '';
+        while (i < n && !/[A-Za-z]/.test(str[i])) params += str[i++];
+        const cmd = str[i++] || '';
+        if (!priv) {
+          if (cmd === 'H' || cmd === 'f') {
+            const p = params.split(';');
+            curY = Math.max(0, (parseInt(p[0], 10) || 1) - 1);
+            curX = Math.max(0, (parseInt(p[1], 10) || 1) - 1);
+          } else if (cmd === 'J' && (params === '2' || params === '')) {
+            resetGrid(cols, rows); curX = 0; curY = 0;
+          } else if (cmd === 'm') {
+            const nums = params === '' ? [0] : params.split(';').map(Number);
+            for (let k = 0; k < nums.length; k++) {
+              const v = nums[k];
+              if (v === 0) { curFg = '#e2e8f0'; curBg = '#05070e'; }
+              else if (v === 38 && nums[k + 1] === 2) { curFg = 'rgb(' + (nums[k+2]||0) + ',' + (nums[k+3]||0) + ',' + (nums[k+4]||0) + ')'; k += 4; }
+              else if (v === 48 && nums[k + 1] === 2) { curBg = 'rgb(' + (nums[k+2]||0) + ',' + (nums[k+3]||0) + ',' + (nums[k+4]||0) + ')'; k += 4; }
+              else if (v >= 30 && v <= 37) curFg = ANSI16[v - 30];
+              else if (v >= 90 && v <= 97) curFg = ANSI16[v - 82];
+              else if (v >= 40 && v <= 47) curBg = ANSI16[v - 40];
+            }
+          }
+        }
+        continue;
+      }
+      if (ch === '\\n') { curY++; curX = 0; i++; continue; }
+      if (ch === '\\r') { curX = 0; i++; continue; }
+      if (curY >= rows) {
+        while (screen.length <= curY) screen.push(Array.from({ length: cols }, () => ({ ch: ' ', fg: '#e2e8f0', bg: '#05070e' })));
+        rows = screen.length;
+      }
+      if (curX >= cols) {
+        const newCols = curX + 1;
+        for (let rr = 0; rr < rows; rr++) {
+          while (screen[rr].length < newCols) screen[rr].push({ ch: ' ', fg: '#e2e8f0', bg: '#05070e' });
+        }
+        cols = newCols;
+      }
+      screen[curY][curX] = { ch, fg: curFg, bg: curBg };
+      curX++;
+      i++;
+    }
+  }
+
+  function paintTerminalToCanvas() {
+    let usedRows = rows, usedCols = cols;
+    while (usedRows > 2 && screen[usedRows - 1].every(c => c.ch === ' ' && c.bg === '#05070e')) usedRows--;
+    const W = cv.width, H = cv.height;
+    ctx.fillStyle = '#05070e';
+    ctx.fillRect(0, 0, W, H);
+
+    const cellAspect = 0.52;
+    const fitScale = Math.min((W * 0.96) / (usedCols * cellAspect), (H * 0.94) / usedRows);
+    const cellH = Math.max(8, fitScale);
+    const cellW = cellH * cellAspect;
+    const ox = Math.round((W - usedCols * cellW) * 0.5);
+    const oy = Math.round((H - usedRows * cellH) * 0.5);
+
+    ctx.font = '600 ' + Math.max(9, Math.floor(cellH * 0.72)) + 'px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+    ctx.textBaseline = 'middle';
+
+    for (let r = 0; r < usedRows; r++) {
+      const rowArr = screen[r];
+      const y0 = oy + r * cellH;
+      const yMid = oy + (r + 0.5) * cellH;
+      const y1 = oy + (r + 1) * cellH;
+      const iy0 = Math.round(y0), iyMid = Math.round(yMid), iy1 = Math.round(y1);
+
+      for (let c = 0; c < usedCols; c++) {
+        const cell = rowArr[c];
+        const ix0 = Math.round(ox + c * cellW);
+        const ix1 = Math.round(ox + (c + 1) * cellW);
+        const cw = Math.max(1, ix1 - ix0);
+
+        if (cell.ch === '▀') {
+          ctx.fillStyle = cell.fg;
+          ctx.fillRect(ix0, iy0, cw, Math.max(1, iyMid - iy0));
+          ctx.fillStyle = cell.bg;
+          ctx.fillRect(ix0, iyMid, cw, Math.max(1, iy1 - iyMid));
+        } else if (cell.ch === '▄') {
+          ctx.fillStyle = cell.bg;
+          ctx.fillRect(ix0, iy0, cw, Math.max(1, iyMid - iy0));
+          ctx.fillStyle = cell.fg;
+          ctx.fillRect(ix0, iyMid, cw, Math.max(1, iy1 - iyMid));
+        } else if (cell.ch === '█') {
+          ctx.fillStyle = cell.fg;
+          ctx.fillRect(ix0, iy0, cw, Math.max(1, iy1 - iy0));
+        } else {
+          if (cell.bg !== '#05070e') {
+            ctx.fillStyle = cell.bg;
+            ctx.fillRect(ix0, iy0, cw, Math.max(1, iy1 - iy0));
+          }
+          if (cell.ch !== ' ') {
+            ctx.fillStyle = cell.fg;
+            ctx.fillText(cell.ch, ix0, (iy0 + iy1) * 0.5);
+          }
+        }
+      }
+    }
+  }
+
+  function resizeStage() {
+    const r = document.getElementById('stage-wrapper').getBoundingClientRect();
+    if (r.width > 40 && r.height > 40) {
+      cv.width = Math.round(r.width);
+      cv.height = Math.round(r.height);
+      paintTerminalToCanvas();
+    }
+  }
+  window.addEventListener('resize', resizeStage);
+  resizeStage();
+
+  let pyStartPerfMs = 0;
+  let pendingStepDone = null;
+  let frameGateResolve = null;
+
+  window.__js_perf_sec = function() {
+    return Math.max(0, (performance.now() - pyStartPerfMs) / 1000);
+  };
+  window.__js_flush_ansi = function(bufStr) {
+    if (bufStr) feedAnsiChunk(bufStr);
+    paintTerminalToCanvas();
+  };
+  window.__js_wait_next_frame = function() {
+    if (pendingStepDone) {
+      const fn = pendingStepDone;
+      pendingStepDone = null;
+      fn();
+    }
+    return new Promise(resolve => {
+      frameGateResolve = resolve;
+      requestAnimationFrame(() => {
+        if (frameGateResolve === resolve) {
+          frameGateResolve = null;
+          resolve();
+        }
+      });
+    });
+  };
+  window.__awaitPendingFrameWork = function() {
+    if (!frameGateResolve && !pendingStepDone) return Promise.resolve();
+    return new Promise(resolve => {
+      let settled = false;
+      const done = () => { if (!settled) { settled = true; resolve(); } };
+      pendingStepDone = done;
+      if (frameGateResolve) {
+        const r = frameGateResolve;
+        frameGateResolve = null;
+        r();
+      }
+      setTimeout(done, 800);
+    });
+  };
+
+  window.__pyReadyPromise = (async function(){
+    try {
+      const pyodide = await loadPyodide({ indexURL: 'https://cdn.jsdelivr.net/pyodide/v0.26.4/full/' });
+      bootEl.classList.add('hidden');
+      pyStartPerfMs = performance.now();
+      pyodide.globals.set('__USER_RAW_CODE__', rawPy);
+      await pyodide.runPythonAsync(\`
+import ast, sys, time, re
+import js
+
+class _TermOut:
+    def __init__(self):
+        self.buf = []
+    def write(self, s):
+        self.buf.append(str(s))
+        return len(s)
+    def flush(self):
+        if self.buf:
+            js.__js_flush_ansi("".join(self.buf))
+            self.buf.clear()
+
+_out = _TermOut()
+sys.stdout = _out
+time.perf_counter = lambda: float(js.__js_perf_sec())
+_base_t = time.time()
+time.time = lambda: _base_t + float(js.__js_perf_sec())
+
+async def __py_step_frame__(sleep_s=0.0):
+    _out.flush()
+    await js.__js_wait_next_frame()
+
+def _clean_md(src):
+    try:
+        ast.parse(src)
+        return src
+    except SyntaxError:
+        c = src.replace("\\\\#", "#").replace("\\\\*", "*").replace("\\\\_", "_").replace("\\\\[", "[").replace("\\\\]", "]")
+        return c
+
+_src = _clean_md(__USER_RAW_CODE__)
+_tree = ast.parse(_src)
+
+_loop_funcs = set()
+for _node in ast.walk(_tree):
+    if isinstance(_node, ast.FunctionDef):
+        for _sub in ast.walk(_node):
+            if isinstance(_sub, ast.While):
+                _loop_funcs.add(_node.name)
+                break
+
+class _AsyncLoopTf(ast.NodeTransformer):
+    def visit_FunctionDef(self, node):
+        self.generic_visit(node)
+        if node.name in _loop_funcs:
+            af = ast.AsyncFunctionDef(
+                name=node.name, args=node.args, body=node.body,
+                decorator_list=node.decorator_list, returns=node.returns,
+                type_comment=getattr(node, 'type_comment', None)
+            )
+            return ast.copy_location(af, node)
+        return node
+    def visit_While(self, node):
+        self.generic_visit(node)
+        step_expr = ast.Expr(value=ast.Await(value=ast.Call(
+            func=ast.Name(id='__py_step_frame__', ctx=ast.Load()), args=[], keywords=[]
+        )))
+        ast.fix_missing_locations(step_expr)
+        node.body.append(step_expr)
+        return node
+    def visit_Call(self, node):
+        self.generic_visit(node)
+        if isinstance(node.func, ast.Name) and node.func.id in _loop_funcs:
+            aw = ast.Await(value=node)
+            return ast.copy_location(aw, node)
+        if (isinstance(node.func, ast.Attribute) and node.func.attr == 'sleep'
+                and isinstance(node.func.value, ast.Name) and node.func.value.id == 'time'):
+            aw = ast.Await(value=ast.Call(
+                func=ast.Name(id='__py_step_frame__', ctx=ast.Load()), args=node.args, keywords=[]
+            ))
+            return ast.copy_location(aw, node)
+        return node
+
+_tree = _AsyncLoopTf().visit(_tree)
+ast.fix_missing_locations(_tree)
+_ns = {'__name__': '__main__', '__py_step_frame__': __py_step_frame__}
+_coro = eval(compile(_tree, '<python_anim>', 'exec', flags=ast.PyCF_ALLOW_TOP_LEVEL_AWAIT), _ns)
+if _coro is not None:
+    await _coro
+_out.flush()
+\`);
+    } catch (err) {
+      bootEl.classList.remove('hidden');
+      bootEl.style.color = '#fca5a5';
+      bootEl.textContent = 'รันโค้ด Python ไม่สำเร็จ: ' + (err && err.message ? err.message : String(err));
+    }
+  })();
+})();
+<\/script></body></html>`;
+      }
+
+      // Load HTML (or Python Terminal .py) into Preview Stage
       function renderHtmlToStage(htmlContent, sourceName = 'animation') {
-        currentRawHtml = htmlContent;
-        currentHtmlDoc = instrumentHtmlForPreview(htmlContent);
-        currentSourceLabel = sourceName.replace(/\.(html?|zip)$/i, '') || 'animation';
+        const isPy = isLikelyPythonCode(htmlContent, sourceName);
+        const effectiveHtml = isPy ? buildPythonTerminalHtmlWrapper(htmlContent) : htmlContent;
+        currentRawHtml = effectiveHtml;
+        currentHtmlDoc = instrumentHtmlForPreview(effectiveHtml);
+        currentSourceLabel = sourceName.replace(/\.(html?|txt|py|zip)$/i, '') || 'animation';
         emptyStage.hidden = true;
         reloadPreviewBtn.disabled = false;
         autoFitCropBtn.disabled = false;
@@ -4389,7 +4695,7 @@
         showNotice('');
 
         const lower = file.name.toLowerCase();
-        if (lower.endsWith('.html') || lower.endsWith('.htm') || lower.endsWith('.txt') || file.type === 'text/html' || file.type === 'text/plain') {
+        if (lower.endsWith('.html') || lower.endsWith('.htm') || lower.endsWith('.txt') || lower.endsWith('.py') || file.type === 'text/html' || file.type === 'text/plain' || file.type === 'text/x-python') {
           const text = await file.text();
           loadedFileName.textContent = file.name;
           loadedFileBar.hidden = false;
@@ -5991,6 +6297,15 @@
         stagePickCropBtn.disabled = true;
         recTimerBox.classList.add('active');
 
+        const pyBootEl = doc.getElementById('py-boot');
+        if (pyBootEl && !pyBootEl.classList.contains('hidden')) {
+          dopPushStep('Waiting for Python WASM (Pyodide) boot...', { state: 'spinning' });
+          const waitStart = performance.now();
+          while (!pyBootEl.classList.contains('hidden') && (performance.now() - waitStart < 15000)) {
+            await new Promise(r => setTimeout(r, 120));
+          }
+        }
+
         dopPushStep('Locking virtual 60Hz timeline clock...', { state: 'checked' });
         if (typeof pWin.__startOfflineClock === 'function') {
           pWin.__startOfflineClock();
@@ -6025,6 +6340,9 @@
           while (frameIdx < maxFrames && !offlineStopRequested) {
             if (typeof pWin.__stepOfflineClock === 'function') {
               pWin.__stepOfflineClock(dtMs);
+            }
+            if (typeof pWin.__awaitPendingFrameWork === 'function') {
+              await new Promise(r => setTimeout(r, 0));
             }
             paintLiveDomScene(ctx, doc, caches, sx, sy, sw, sh, outW, outH, false);
 
