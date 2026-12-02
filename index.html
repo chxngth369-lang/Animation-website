@@ -1719,7 +1719,7 @@
     }
 
     @media (prefers-reduced-motion: reduce) {
-      *, *::before, *::after {
+      .app-header, .card, .tab-panel, .empty-stage svg {
         animation-duration: 0.01ms !important;
         animation-iteration-count: 1 !important;
         transition-duration: 0.01ms !important;
@@ -2313,6 +2313,20 @@
       // =====================================================================
       let dopLogEntries = [];
 
+      function yieldForBrowserPaint() {
+        return new Promise(resolve => {
+          let done = false;
+          const finish = () => {
+            if (!done) {
+              done = true;
+              resolve();
+            }
+          };
+          requestAnimationFrame(() => setTimeout(finish, 0));
+          setTimeout(finish, 28);
+        });
+      }
+
       function setAnimatedNumberText(el, str) {
         if (!el) return;
         if (!/\d/.test(str)) {
@@ -2326,7 +2340,6 @@
         }
 
         const sig = str.replace(/\d/g, '#');
-        const nowMs = performance.now();
 
         if (el.dataset.odoSig !== sig || !el._odoPairs) {
           el.dataset.odoSig = sig;
@@ -2358,7 +2371,7 @@
               pair.appendChild(botI);
               slot.appendChild(pair);
               wrap.appendChild(slot);
-              pairs.push({ pair, topI, botI, toggle: false, lastMs: 0 });
+              pairs.push({ pair, topI, botI, anim: null, toggle: false });
               vals.push(d);
             } else {
               buf += str[i];
@@ -2388,17 +2401,22 @@
             if (prev !== d && pairs[dIdx]) {
               const pObj = pairs[dIdx];
               vals[dIdx] = d;
-              if (nowMs - pObj.lastMs >= 115) {
-                pObj.topI.textContent = prev;
-                pObj.botI.textContent = d;
+              pObj.topI.textContent = prev;
+              pObj.botI.textContent = d;
+              if (typeof pObj.pair.animate === 'function') {
+                if (pObj.anim) {
+                  try { pObj.anim.cancel(); } catch (e) {}
+                }
+                pObj.anim = pObj.pair.animate(
+                  [
+                    { transform: 'translate3d(0, 0%, 0)' },
+                    { transform: 'translate3d(0, -50%, 0)' }
+                  ],
+                  { duration: 220, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+                );
+              } else {
                 pObj.toggle = !pObj.toggle;
                 pObj.pair.className = pObj.toggle ? 'odo-pair roll-a' : 'odo-pair roll-b';
-                pObj.lastMs = nowMs;
-              } else {
-                // Ultra-fast trailing digit: snap directly to resting -50% so it never freezes mid-roll!
-                pObj.topI.textContent = d;
-                pObj.botI.textContent = d;
-                pObj.pair.className = 'odo-pair';
               }
             }
             dIdx++;
@@ -5820,7 +5838,7 @@
             const bucketSec = Math.floor(curSecNow / 3) * 3;
             const hitMilestone = bucketSec >= lastMilestoneSec + 3;
 
-            if (hitMilestone || (nowWall - lastHudUpdateMs >= 110)) {
+            if (hitMilestone || (nowWall - lastHudUpdateMs >= 135)) {
               lastHudUpdateMs = nowWall;
               const curSec = curSecNow;
               const vidMs = curSec * 1000;
@@ -5856,7 +5874,7 @@
                 dopUpdateActiveStepText(`Encoding 60 FPS frames • ${padFrame}f (${timeLabel})...`, true);
               }
 
-              await new Promise(r => setTimeout(r, 0));
+              await yieldForBrowserPaint();
             }
           }
 
