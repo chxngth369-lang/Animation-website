@@ -2697,7 +2697,22 @@
       }
 
       async function finishDopamineHudWithRespring() {
-        if (dopamineHud.hidden) return;
+        const triggerPostRecordScroll = () => {
+          setTimeout(() => {
+            if (!outputContent.hidden && !(recTimerText.textContent || '').includes('เสร็จสิ้น 100%')) {
+              setAnimatedNumberText(recTimerText, 'เสร็จสิ้น 100%');
+              showNotice('บันทึกไฟล์วิดีโอเสร็จสมบูรณ์! เปิดฟังและดาวน์โหลดด้านล่างได้เลย', 'info');
+              try {
+                outputContent.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+              } catch (e) {}
+            }
+          }, 80);
+        };
+
+        if (dopamineHud.hidden) {
+          triggerPostRecordScroll();
+          return;
+        }
         dopStopBtn.disabled = true;
         dopStatusFill.style.width = '100%';
         dopStatusLabel.textContent = 'ประมวลผลเสร็จสมบูรณ์ 100%';
@@ -2709,6 +2724,7 @@
         dopRespringLayer.className = 'dop-respring-layer oled';
         await new Promise(r => setTimeout(r, 480));
         closeDopamineHud();
+        triggerPostRecordScroll();
       }
 
       function closeDopamineHud() {
