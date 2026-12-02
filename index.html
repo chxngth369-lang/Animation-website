@@ -1918,12 +1918,23 @@
 
           <div class="grid-2">
             <div class="field">
-              <label class="label" for="fpsSelect">เฟรมเรต (FPS)</label>
-              <select id="fpsSelect" class="select">
+              <label class="label" for="fpsCustomInput">เฟรมเรต (FPS) <span class="label-hint">(1–240)</span></label>
+              <select id="fpsSelect" class="select" aria-label="เลือกค่ามาตรฐาน FPS">
+                <option value="120">120 FPS (ลื่นพิเศษ Ultra)</option>
                 <option value="60" selected>60 FPS (ลื่นไหลสูงสุด)</option>
+                <option value="50">50 FPS (PAL ลื่นไหล)</option>
                 <option value="30">30 FPS (มาตรฐาน)</option>
+                <option value="25">25 FPS (PAL มาตรฐาน)</option>
                 <option value="24">24 FPS (ภาพยนตร์)</option>
+                <option value="15">15 FPS (ประหยัดขนาด)</option>
+                <option value="60" id="fpsCustomOption">กำหนด FPS เอง...</option>
               </select>
+              <div style="margin-top: 8px;">
+                <input type="number" id="fpsCustomInput" class="input" value="60" min="1" max="240" step="1" placeholder="พิมพ์ FPS เอง (1–240)" aria-label="พิมพ์ตัวเลข FPS เอง">
+              </div>
+              <div class="field-error" id="fpsError" hidden>
+                <span>ระบุตัวเลข FPS ระหว่าง 1 ถึง 240</span>
+              </div>
             </div>
             <div class="field">
               <label class="label" for="bitrateSelect">ความคมชัด (Bitrate)</label>
@@ -3688,8 +3699,14 @@
           ? `เอาต์พุต: ${out.outW} × ${out.outH} px (${fps} FPS)`
           : `${viewW} × ${viewH} px (${fps} FPS)`;
 
-        recordBtn.disabled = !valid || !currentHtmlDoc || isRecording;
+        const rawFpsCheck = Number(document.getElementById('fpsCustomInput').value);
+        const fpsOk = Number.isFinite(rawFpsCheck) && rawFpsCheck >= 1 && rawFpsCheck <= 240;
+        recordBtn.disabled = !valid || !fpsOk || !currentHtmlDoc || isRecording;
       }
+
+      const fpsCustomInput = document.getElementById('fpsCustomInput');
+      const fpsCustomOption = document.getElementById('fpsCustomOption');
+      const fpsError = document.getElementById('fpsError');
 
       presetSelect.addEventListener('change', () => {
         if (presetSelect.value !== 'custom') {
@@ -3708,14 +3725,69 @@
 
       [widthInput, heightInput].forEach(inp => {
         inp.addEventListener('input', () => {
-          const combined = `${widthInput.value}x${heightInput.value}`;
+          const combined = widthInput.value + 'x' + heightInput.value;
           const matchingOption = Array.from(presetSelect.options).some(o => o.value === combined);
           presetSelect.value = matchingOption ? combined : 'custom';
           syncCropOverlayUI();
         });
       });
 
-      fpsSelect.addEventListener('change', syncCropOverlayUI);
+      fpsSelect.addEventListener('change', () => {
+        const customIdx = fpsSelect.options.length - 1;
+        if (fpsSelect.selectedIndex === customIdx) {
+          fpsCustomInput.focus();
+          fpsCustomInput.select();
+        } else {
+          fpsCustomInput.value = fpsSelect.value;
+          fpsCustomInput.classList.remove('invalid');
+          fpsError.hidden = true;
+          fpsCustomOption.textContent = 'กำหนด FPS เอง...';
+        }
+        syncCropOverlayUI();
+      });
+
+      fpsCustomInput.addEventListener('input', () => {
+        const rawStr = fpsCustomInput.value.trim();
+        const num = Math.round(Number(rawStr));
+        if (!rawStr || !Number.isFinite(num) || num < 1 || num > 240) {
+          fpsCustomInput.classList.add('invalid');
+          fpsError.hidden = false;
+          syncCropOverlayUI();
+          return;
+        }
+        fpsCustomInput.classList.remove('invalid');
+        fpsError.hidden = true;
+        const valStr = String(num);
+        const customIdx = fpsSelect.options.length - 1;
+        let matchedPresetIdx = -1;
+        for (let i = 0; i < customIdx; i++) {
+          if (fpsSelect.options[i].value === valStr) {
+            matchedPresetIdx = i;
+            break;
+          }
+        }
+        if (matchedPresetIdx >= 0) {
+          fpsSelect.selectedIndex = matchedPresetIdx;
+          fpsCustomOption.textContent = 'กำหนด FPS เอง...';
+        } else {
+          fpsCustomOption.value = valStr;
+          fpsCustomOption.textContent = 'กำหนดเอง (' + valStr + ' FPS)';
+          fpsSelect.selectedIndex = customIdx;
+        }
+        syncCropOverlayUI();
+      });
+
+      fpsCustomInput.addEventListener('change', () => {
+        const num = Math.round(Number(fpsCustomInput.value));
+        if (!Number.isFinite(num) || num < 1 || num > 240) {
+          const clamped = Math.max(1, Math.min(240, Number.isFinite(num) ? num : 60));
+          fpsCustomInput.value = String(clamped);
+          fpsCustomInput.dispatchEvent(new Event('input'));
+        } else {
+          fpsCustomInput.value = String(num);
+        }
+      });
+
       outputScaleSelect.addEventListener('change', syncCropOverlayUI);
 
       fixEvenBtn.addEventListener('click', () => {
